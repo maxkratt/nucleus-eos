@@ -1,0 +1,28 @@
+{
+    "name": "Nucleus.Transport.EOS.Tests.Editor",
+    "rootNamespace": "Nucleus.Transports.EOS.Tests",
+    "references": [
+        "Nucleus.Transport.EOS",
+        "com.Epic.OnlineServices",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Nucleus.dll",
+        "CodeBoost.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
