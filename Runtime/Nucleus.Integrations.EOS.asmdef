@@ -11,8 +11,15 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [
+        "NUCLEUS_EOS",
         "!EOS_DISABLE"
     ],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS"
+        }
+    ],
     "noEngineReferences": true
 }

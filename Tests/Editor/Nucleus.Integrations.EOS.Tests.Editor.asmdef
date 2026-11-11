@@ -21,8 +21,15 @@
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS",
+        "NUCLEUS_EOS",
         "!EOS_DISABLE"
     ],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS"
+        }
+    ],
     "noEngineReferences": false
 }
