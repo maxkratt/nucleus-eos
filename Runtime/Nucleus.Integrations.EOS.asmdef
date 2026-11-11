@@ -1,6 +1,6 @@
 {
-    "name": "Nucleus.Transport.EOS",
-    "rootNamespace": "Nucleus.Transports.EOS",
+    "name": "Nucleus.Integrations.EOS",
+    "rootNamespace": "Nucleus.Integrations.EOS",
     "references": [
         "com.Epic.OnlineServices"
     ],

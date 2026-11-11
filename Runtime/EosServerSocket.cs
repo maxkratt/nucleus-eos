@@ -10,9 +10,10 @@ using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using Nucleus.Connections;
 using Nucleus.Packets;
+using Nucleus.Transports;
 using Nucleus.Transports.Sockets;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// The host's side of an <see cref="EosTransport"/>. Listens for connection requests on the socket name, accepts or refuses each, and gives every connected player a Nucleus Connection.

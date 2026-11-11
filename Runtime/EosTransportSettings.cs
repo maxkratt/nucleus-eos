@@ -1,6 +1,6 @@
 using Epic.OnlineServices.P2P;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// The settings of the EOS transport that Nucleus has no field of its own for.

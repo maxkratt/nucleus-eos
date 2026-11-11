@@ -6,8 +6,9 @@ using CodeBoost.Performance;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using Epic.OnlineServices.Platform;
+using Nucleus.Transports;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// The EOS side of one Nucleus socket: one local user listening and connecting on one socket name.

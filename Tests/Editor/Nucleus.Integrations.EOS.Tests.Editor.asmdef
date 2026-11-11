@@ -1,8 +1,8 @@
 {
-    "name": "Nucleus.Transport.EOS.Tests.Editor",
-    "rootNamespace": "Nucleus.Transports.EOS.Tests",
+    "name": "Nucleus.Integrations.EOS.Tests.Editor",
+    "rootNamespace": "Nucleus.Integrations.EOS.Tests",
     "references": [
-        "Nucleus.Transport.EOS",
+        "Nucleus.Integrations.EOS",
         "com.Epic.OnlineServices",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

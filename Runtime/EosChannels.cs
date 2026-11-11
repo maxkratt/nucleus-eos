@@ -1,7 +1,7 @@
 using Epic.OnlineServices.P2P;
 using Nucleus.Transports;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// Maps each Nucleus <see cref="Channel"/> onto an EOS delivery mode and an EOS channel byte.

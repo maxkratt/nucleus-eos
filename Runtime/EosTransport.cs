@@ -4,8 +4,9 @@ using CodeBoost.Logging;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using Nucleus.Connections;
+using Nucleus.Transports;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// A Transport that connects players through Epic Online Services peer-to-peer sockets, with NAT punch-through and Epic's relay as the fallback.

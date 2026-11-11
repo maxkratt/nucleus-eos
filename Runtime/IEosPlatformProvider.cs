@@ -2,7 +2,7 @@
 using Epic.OnlineServices;
 using Epic.OnlineServices.Platform;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// Supplies the EOS platform and the logged-in local user to the transport.

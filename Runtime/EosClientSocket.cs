@@ -10,9 +10,10 @@ using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using Nucleus.Connections;
 using Nucleus.Packets;
+using Nucleus.Transports;
 using Nucleus.Transports.Sockets;
 
-namespace Nucleus.Transports.EOS
+namespace Nucleus.Integrations.EOS
 {
     /// <summary>
     /// A joining player's side of an <see cref="EosTransport"/>. Connects to the host named by <see cref="EosTransport.HostUserId"/>, starting only once the platform provider is ready.

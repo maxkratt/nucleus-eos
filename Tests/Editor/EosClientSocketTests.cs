@@ -10,8 +10,9 @@ using UnityEngine.TestTools;
 using Nucleus.Connections;
 using Nucleus.Managers.Core;
 using Nucleus.Managers.NetworkLoop;
+using Nucleus.Transports;
 
-namespace Nucleus.Transports.EOS.Tests
+namespace Nucleus.Integrations.EOS.Tests
 {
     /// <summary>
     /// Checks the <see cref="EosClientSocket"/> connect path that needs no EOS account and makes no native EOS call.
