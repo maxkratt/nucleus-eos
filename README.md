@@ -26,7 +26,6 @@ The transport never creates the EOS platform, never logs in and never ticks the 
 
 ## Known limits
 
-- A host cannot yet join its own server as a client.
 - No Unity component or inspector yet; the transport is set up from code.
-- One local user hosting and joining another host on the same socket name at once can lose packets, because both sockets drain that user's single EOS receive queue.
+- Starting a server disconnects this peer's client from any other host it is joined to, because both would drain the user's single EOS receive queue.
 - No dedicated servers, since EOS P2P needs a logged-in user, and no WebGL, since EOS does not support it.

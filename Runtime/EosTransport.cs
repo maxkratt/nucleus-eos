@@ -15,7 +15,7 @@ namespace Nucleus.Integrations.EOS
     /// The host runs the server half, and players reach it by its Product User ID, which they set as <see cref="HostUserId"/> before connecting a client.
     /// Both halves need <see cref="PlatformProvider"/>. The transport never creates, ticks or logs in to the platform.
     /// Reliable payloads larger than one EOS packet are split and rebuilt by the transport; unreliable ones Nucleus already keeps within <see cref="EosTransportSettings.MaximumTransmissionUnit"/>.
-    /// A host's own client half is not supported yet: a client cannot connect to its own Product User ID.
+    /// The host's own client pairs with its server in process and never crosses EOS. <see cref="HostUserId"/> is ignored while this peer's server runs, and <see cref="PeerConnectionClosed"/> is never raised for the host's own client.
     /// </remarks>
     public class EosTransport : SocketPairTransport<EosServerSocket, EosClientSocket>
     {

@@ -12,10 +12,10 @@ First version. Connections, sending and receiving are written but have not been 
 - The server refuses requests once full, or when ConnectionRequestCheck declines them.
 - PeerConnectionClosed reports EOS's close reason.
 - A kicked client still receives the kick reason before its connection closes.
+- A host's own client pairs with its server in process and never crosses EOS. HostUserId is ignored while this peer's server runs.
 - The package compiles only when NUCLEUS_EOS is defined. PlayEveryWare's plugin defines it.
 
 Known limits:
 
-- A host cannot join its own server as a client yet.
 - No Unity component yet; the transport is set up from code.
-- One user hosting and joining another host on the same socket name at once can lose packets.
+- Starting a server disconnects this peer's client from any other host it is joined to.

@@ -16,7 +16,7 @@ using Nucleus.Transports.Sockets;
 namespace Nucleus.Integrations.EOS
 {
     /// <summary>
-    /// A joining player's side of an <see cref="EosTransport"/>. Connects to the host named by <see cref="EosTransport.HostUserId"/>, starting only once the platform provider is ready.
+    /// A player's side of an <see cref="EosTransport"/>. Connects to the host named by <see cref="EosTransport.HostUserId"/>, starting only once the platform provider is ready, or pairs in process with this peer's own running server.
     /// </summary>
     /// <remarks>
     /// The connect returns at once with the socket Connecting. The receive pass, which the engine also runs while a client is Connecting, walks it up to Connected when EOS reports the connection open, or down to Disconnected on a refusal or a timeout.
@@ -73,6 +73,13 @@ namespace Nucleus.Integrations.EOS
         private bool _isPlatformProviderReadyPending;
 
         /// <summary>
+        /// True while the client is paired in process with this peer's own server.
+        /// </summary>
+        /// <remarks>While set, nothing crosses EOS: packets pass through the server socket's queue instead.</remarks>
+        [PoolResettableMember]
+        private bool _isLoopback;
+
+        /// <summary>
         /// The value of <see cref="_connectDeadlineTimestamp"/> when no deadline applies.
         /// </summary>
         /// <remarks>The largest timestamp, so the deadline check never fires and needs no branch of its own.</remarks>
@@ -87,6 +94,66 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
+        /// Closes the link to the host, or leaves this peer's own server, and walks this socket down.
+        /// </summary>
+        /// <returns>The result of the state change.</returns>
+        /// <remarks>A socket still Connecting goes straight to Disconnected, because the walk down must never pass through Connecting.</remarks>
+        internal ConnectionStateChangeResult Stop()
+        {
+            if (State is LocalConnectionState.Disconnected)
+                return ConnectionStateChangeResult.AlreadyInState;
+
+            if (_isLoopback)
+                return TryStopLoopback() ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError;
+
+            bool isConnecting = State is LocalConnectionState.Connecting;
+
+            CloseLink();
+
+            if (isConnecting)
+            {
+                ConnectionStateChangeResult connectionStateChangeResult = TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Disconnected, Connection);
+
+                return connectionStateChangeResult is ConnectionStateChangeResult.Success ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError;
+            }
+
+            return TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError;
+        }
+
+        /// <summary>
+        /// Leaves this peer's own server and walks the client's state down.
+        /// </summary>
+        /// <returns><see langword="true"/> when the client reached Disconnected.</returns>
+        /// <remarks>A link the engine has yet to walk down, such as one whose server dropped it in process, is walked down here too.</remarks>
+        internal bool TryStopLoopback()
+        {
+            ReleaseLoopback();
+
+            return TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Disconnected);
+        }
+
+        /// <summary>
+        /// Ends the in-process pairing from the server's side, which has dropped this peer's own client or heard its link drop.
+        /// </summary>
+        /// <remarks>The link is dropped once the packets the server already handed over, a kick's reason among them, have dispatched; they stay queued for the next receive.</remarks>
+        internal void OnLoopbackDropped()
+        {
+            if (!_isLoopback)
+                return;
+
+            _isLoopback = false;
+
+            if (State is LocalConnectionState.Connected)
+                DeferLocalClientLinkDrop();
+        }
+
+        /// <summary>
+        /// Takes a packet this peer's own server sent its paired client, for the next receive.
+        /// </summary>
+        /// <param name="incomingPacket">The packet, owning its payload.</param>
+        internal void EnqueueLoopbackPacket(IncomingPacket incomingPacket) => IncomingPackets.Enqueue(incomingPacket);
+
+        /// <summary>
         /// Starts connecting to the host, returning at once with this socket Connecting.
         /// </summary>
         /// <returns>The result of the state change.</returns>
@@ -97,6 +164,30 @@ namespace Nucleus.Integrations.EOS
                 return GetResultTask(ConnectionStateChangeResult.AlreadyInState);
 
             EosTransport eosTransport = (EosTransport)Transport;
+            EosServerSocket serverSocket = eosTransport.ServerSocket;
+
+            /* Fresh Connections, so a new link carries none of the last one's ticks or authentication. A pure client still needs the server
+             * socket's Connection to attribute inbound packets to, and it has to start clean too; a running server keeps its own. */
+            RecycleConnection();
+            serverSocket.RecycleConnectionUnlessListening();
+
+            ClearCollection(IncomingPackets);
+
+            /* A peer running its own server only ever joins that server, so a target left over from an earlier join is ignored rather than dialled. */
+            if (serverSocket.IsListening)
+            {
+                if (eosTransport.PlatformProvider?.LocalUserId is not { } localUserId)
+                {
+                    Logger<EosClientSocket>.LogError($"The [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] must be set and logged in before this peer's client joins its own server.");
+
+                    return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
+                }
+
+                if (eosTransport.HostUserId is not null && eosTransport.HostUserId != localUserId)
+                    Logger<EosClientSocket>.LogWarning($"Ignoring [{nameof(EosTransport)}.{nameof(EosTransport.HostUserId)}] because this peer is running a server, whose client joins it. Stop the server first to join another host.");
+
+                return GetResultTask(StartLoopback(serverSocket, localUserId));
+            }
 
             if (eosTransport.PlatformProvider is null || eosTransport.HostUserId is null)
             {
@@ -104,8 +195,6 @@ namespace Nucleus.Integrations.EOS
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
-
-            RecycleConnection();
 
             _platformProvider = eosTransport.PlatformProvider;
             _hostUserId = eosTransport.HostUserId;
@@ -132,34 +221,23 @@ namespace Nucleus.Integrations.EOS
             return GetResultTask(ConnectionStateChangeResult.Success);
         }
 
-        /// <summary>
-        /// Closes the link to the host and walks this socket down.
-        /// </summary>
-        /// <returns>The result of the state change.</returns>
-        /// <remarks>A socket still Connecting goes straight to Disconnected, because the walk down must never pass through Connecting.</remarks>
-        protected override Task<ConnectionStateChangeResult> DisconnectAsync()
-        {
-            if (State is LocalConnectionState.Disconnected)
-                return GetResultTask(ConnectionStateChangeResult.AlreadyInState);
-
-            bool isConnecting = State is LocalConnectionState.Connecting;
-
-            CloseLink();
-
-            if (isConnecting)
-            {
-                ConnectionStateChangeResult connectionStateChangeResult = TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Disconnected, Connection);
-
-                return GetResultTask(connectionStateChangeResult is ConnectionStateChangeResult.Success ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError);
-            }
-
-            return GetResultTask(TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError);
-        }
+        /// <inheritdoc cref="Stop"/>
+        protected override Task<ConnectionStateChangeResult> DisconnectAsync() => GetResultTask(Stop());
 
         /// <inheritdoc/>
         /// <remarks>A reliable payload that failed part way closes the link, because the host would otherwise join its first pieces to the next payload.</remarks>
         protected override void SendPacket(OutgoingPacket outgoingPacket)
         {
+            if (_isLoopback)
+            {
+                if (State is LocalConnectionState.Connected && ((EosTransport)Transport).ServerSocket.TryEnqueueLoopbackPacket(outgoingPacket))
+                    Managers.Transports.TransportManager.PacketOffloaded(outgoingPacket);
+                else
+                    Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+
+                return;
+            }
+
             /* A dropped link stays Connected until its deferred drop runs, with the host already forgotten. */
             if (State is not LocalConnectionState.Connected || _hostUserId is null)
             {
@@ -188,6 +266,13 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>A closure from the host waits until the packets already received are read, so a kick's reason reaches the game before the link drops.</remarks>
         protected override void ReceivePackets(ref List<IncomingPacket> receivedPackets)
         {
+            /* Packets this peer's own server handed over in process, still delivered after it dropped the pairing. */
+            while (IncomingPackets.TryDequeue(out IncomingPacket incomingPacket))
+                receivedPackets.Add(incomingPacket);
+
+            if (_isLoopback)
+                return;
+
             if (_isPlatformProviderReadyPending)
             {
                 _isPlatformProviderReadyPending = false;
@@ -283,7 +368,7 @@ namespace Nucleus.Integrations.EOS
 
             if (localUserId == _hostUserId)
             {
-                Logger<EosClientSocket>.LogError("Connecting a client to this peer's own user is not supported.");
+                Logger<EosClientSocket>.LogError("A client cannot connect to this peer's own user over EOS. Start this peer's server first, and its client joins it in process.");
 
                 return false;
             }
@@ -292,6 +377,43 @@ namespace Nucleus.Integrations.EOS
                 return false;
 
             return _p2pSocket.TryAcceptConnection(_hostUserId!);
+        }
+
+        /// <summary>
+        /// Pairs the client with this peer's own running server.
+        /// </summary>
+        /// <param name="serverSocket">This peer's server socket.</param>
+        /// <param name="localUserId">This peer's Product User ID.</param>
+        /// <returns>The result of the start.</returns>
+        /// <remarks>The pairing is recorded before the server admits the client, because admitting it runs its authentication synchronously, and anything sent from there must find this socket already paired.</remarks>
+        private ConnectionStateChangeResult StartLoopback(EosServerSocket serverSocket, ProductUserId localUserId)
+        {
+            if (!TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Connected))
+            {
+                TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Disconnected, Connection);
+
+                return ConnectionStateChangeResult.UnspecifiedError;
+            }
+
+            _isLoopback = true;
+
+            if (serverSocket.TryPairLoopbackClient(localUserId))
+                return ConnectionStateChangeResult.Success;
+
+            TryStopLoopback();
+
+            return ConnectionStateChangeResult.UnspecifiedError;
+        }
+
+        /// <summary>
+        /// Ends the in-process pairing, telling the server its own client left while the client's Connection still names its roster entry.
+        /// </summary>
+        private void ReleaseLoopback()
+        {
+            _isLoopback = false;
+            ClearCollection(IncomingPackets);
+
+            ((EosTransport)Transport).ServerSocket.UnpairLoopbackClient();
         }
 
         /// <summary>
@@ -384,6 +506,9 @@ namespace Nucleus.Integrations.EOS
         public override void OnReturn()
         {
             CloseLink();
+            ClearCollection(IncomingPackets);
+
+            _isLoopback = false;
 
             base.OnReturn();
         }
