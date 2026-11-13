@@ -14,6 +14,7 @@ First version. Connections, sending and receiving are written but have not been 
 - A kicked client still receives the kick reason before its connection closes.
 - A host's own client pairs with its server in process and never crosses EOS. HostUserId is ignored while this peer's server runs.
 - The package compiles only when NUCLEUS_EOS is defined. PlayEveryWare's plugin defines it.
+- PlayEveryWarePlatformProvider reads the platform and user from PlayEveryWare's EOSManager, with optional Device ID, Epic account and external token logins and a login timeout. EOSManager refreshes the Connect login.
 
 Known limits:
 

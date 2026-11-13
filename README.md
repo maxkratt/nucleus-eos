@@ -22,7 +22,17 @@ With PlayEveryWare's plugin installed the package compiles on its own. Without i
 
 ## Setup
 
-The transport never creates the EOS platform, never logs in and never ticks the platform. Implement `IEosPlatformProvider` to hand it the platform and the logged-in Product User ID, and tick the platform on the thread that runs the Nucleus network loop (Unity's main thread).
+The transport never creates the EOS platform, never logs in and never ticks the platform. An `IEosPlatformProvider` hands it the platform and the logged-in Product User ID, and the platform is ticked on the thread that runs the Nucleus network loop (Unity's main thread).
+
+With PlayEveryWare's plugin, use `PlayEveryWarePlatformProvider` (namespace `Nucleus.Integrations.EOS.PlayEveryWare`) with an `EOSManager` in the scene. Log in through `EOSManager` yourself, or with one of the provider's login methods:
+
+```csharp
+PlayEveryWarePlatformProvider provider = new();
+Result result = await provider.LoginWithDeviceIdAsync("Player");
+transport.PlatformProvider = provider;
+```
+
+`LoginWithEpicAccountAsync` and `LoginWithExternalTokenAsync` cover Epic accounts and other identity providers. `EOSManager` refreshes the Connect login before it expires. Without PlayEveryWare, implement `IEosPlatformProvider` yourself.
 
 ## Known limits
 
