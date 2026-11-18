@@ -1,0 +1,29 @@
+{
+    "name": "Nucleus.Integrations.EOS.Unity.Editor",
+    "rootNamespace": "Nucleus.Integrations.EOS.Unity.Editor",
+    "references": [
+        "Nucleus.Integrations.EOS.Unity",
+        "Nucleus.Integrations.Unity",
+        "Nucleus.Integrations.Unity.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "NUCLEUS_EOS",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,27 @@
+{
+    "name": "Nucleus.Integrations.EOS.Unity",
+    "rootNamespace": "Nucleus.Integrations.EOS.Unity",
+    "references": [
+        "Nucleus.Integrations.EOS",
+        "Nucleus.Integrations.Unity",
+        "com.Epic.OnlineServices"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "NUCLEUS_EOS",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS"
+        }
+    ],
+    "noEngineReferences": false
+}
