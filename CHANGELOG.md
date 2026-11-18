@@ -1,5 +1,16 @@
 # Changelog
 
+## Nucleus EOS 0.2.0
+
+Run between two EOS users for the first time, on one PC. The shutdown, login and connection state fixes below came out of that run.
+
+- EosNetworkTransport, a Unity component that adds the transport to a scene's UnityTransportManager with its socket name, relay mode and maximum connections.
+- IEosPlatformProvider gains a Releasing event, raised just before the platform is released. EosTransport shuts itself down on it, so leaving play mode no longer crashes the Editor in EOS_P2P_ClearPacketQueue. Custom providers must now implement the event.
+- PlayEveryWarePlatformProvider records the user from the Connect logins it hears rather than reading EOSManager's, which with domain reload off kept a user from the previous play session. Create the provider before logging in.
+- PlayEveryWarePlatformProvider.LoginWithDevAuthAsync logs in through EOS's Developer Authentication Tool.
+- Fixed: a client stepped through Disconnecting and Disconnected on its way from Connecting to Connected.
+- Closing a socket no longer stops part way when the EOS C# wrapper throws while removing a notification, which happens with domain reload off.
+
 ## Nucleus EOS 0.1.0
 
 First version. Connections, sending and receiving are written but have not been run between two EOS users yet.

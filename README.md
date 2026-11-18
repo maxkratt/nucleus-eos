@@ -2,7 +2,9 @@
 
 An Epic Online Services P2P transport for the Nucleus netcode engine. Players host and join each other by Product User ID, with NAT punch-through and Epic's relay as the fallback.
 
-Early work: connections, sending and receiving are written but not yet run between two EOS users.
+Status: in testing. Two EOS users have connected on one PC; across separate networks and on mobile it has not been run yet. See Tested below.
+
+The core depends only on Epic's C# SDK, so PlayEveryWare's plugin is optional. `Documentation~/DesignNotes.md` explains the design and records the bugs that running it turned up.
 
 ## Requirements
 
@@ -18,24 +20,47 @@ In the Package Manager, **+ > Install package from git URL**, add:
 https://github.com/maxkratt/nucleus-eos.git
 ```
 
-With PlayEveryWare's plugin installed the package compiles on its own. Without it, the package compiles to nothing; if you bring the EOS SDK another way, add `NUCLEUS_EOS` to the scripting define symbols.
+With PlayEveryWare's plugin installed the package compiles on its own. Without it, the package compiles to nothing; if you bring the EOS SDK another way, add `NUCLEUS_EOS` to the scripting define symbols; `PlayEveryWarePlatformProvider` then stays out of the build, since it compiles only with the plugin.
 
 ## Setup
 
+Add an `EosNetworkTransport` component beside the scene's `UnityTransportManager`. It sets the socket name, the relay mode and the maximum connections. The host and its players must use the same socket name and relay mode, since `NoRelays` and `ForceRelays` cannot connect to each other.
+
 The transport never creates the EOS platform, never logs in and never ticks the platform. An `IEosPlatformProvider` hands it the platform and the logged-in Product User ID, and the platform is ticked on the thread that runs the Nucleus network loop (Unity's main thread).
 
-With PlayEveryWare's plugin, use `PlayEveryWarePlatformProvider` (namespace `Nucleus.Integrations.EOS.PlayEveryWare`) with an `EOSManager` in the scene. Log in through `EOSManager` yourself, or with one of the provider's login methods:
+With PlayEveryWare's plugin, use `PlayEveryWarePlatformProvider` (namespace `Nucleus.Integrations.EOS.PlayEveryWare`) with an `EOSManager` in the scene. Create the provider before logging in, then log in through `EOSManager` yourself or with one of the provider's login methods:
 
 ```csharp
+using Epic.OnlineServices;
+using Nucleus.Integrations.EOS;
+using Nucleus.Integrations.EOS.PlayEveryWare;
+
 PlayEveryWarePlatformProvider provider = new();
 Result result = await provider.LoginWithDeviceIdAsync("Player");
+
+// EosNetworkTransport.EosTransport is null until the transport manager has added the transport.
+EosTransport transport = eosNetworkTransport.EosTransport;
 transport.PlatformProvider = provider;
+
+// On a joining player only: the host's Product User ID, shared by the game.
+transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
 ```
 
-`LoginWithEpicAccountAsync` and `LoginWithExternalTokenAsync` cover Epic accounts and other identity providers. `EOSManager` refreshes the Connect login before it expires. Without PlayEveryWare, implement `IEosPlatformProvider` yourself.
+`LoginWithEpicAccountAsync` and `LoginWithExternalTokenAsync` cover Epic accounts and other identity providers, and `LoginWithDevAuthAsync` logs in through EOS's Developer Authentication Tool during development. `EOSManager` refreshes the Connect login before it expires. Without PlayEveryWare, implement `IEosPlatformProvider` yourself.
+
+Sharing the host's Product User ID with the players who join it is left to the game, for example through EOS Lobbies or a friend invite.
+
+## Tested
+
+| What | Where | Result |
+|---|---|---|
+| Host in the Editor, join from a standalone build, allow relays | Windows, one PC, Nov 18, 2026 | Connected directly and authenticated; the host leaving reached the build as `ClosedByPeer` |
+| Leaving play mode with a session open | Windows Editor | Shuts down cleanly; was a native crash |
+
+Not yet run: forced and disabled relays, mismatched relay settings, a reliable payload large enough to be split, a full send queue, latency and packet loss, two machines behind different NATs, Android and iOS.
 
 ## Known limits
 
-- No Unity component or inspector yet; the transport is set up from code.
 - Starting a server disconnects this peer's client from any other host it is joined to, because both would drain the user's single EOS receive queue.
 - No dedicated servers, since EOS P2P needs a logged-in user, and no WebGL, since EOS does not support it.
+- Consoles need Epic's console SDKs and are not supported.
