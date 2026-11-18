@@ -123,6 +123,25 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         }
 
         /// <summary>
+        /// Logs in with an Epic account named in EOS's Developer Authentication Tool, for development only.
+        /// </summary>
+        /// <param name="host">The host and port the Developer Authentication Tool listens on, such as "localhost:8888".</param>
+        /// <param name="credentialName">The name given to the credential in the Developer Authentication Tool.</param>
+        /// <returns>The same results as <see cref="LoginWithDeviceIdAsync"/>.</returns>
+        /// <remarks>
+        /// The tool keeps the account signed in, so the login needs no user interaction once the credential is named.
+        /// Each credential maps to one Epic account, so two instances on one machine need two credentials, or one of them logs in with <see cref="LoginWithDeviceIdAsync"/> instead.
+        /// The first login for an account creates its Product User ID.
+        /// </remarks>
+        public Task<Result> LoginWithDevAuthAsync(string host, string credentialName)
+        {
+            if (!TryBeginLogin(out Result result))
+                return Task.FromResult(result);
+
+            return FinishLoginAsync(LoginWithDevAuthStepsAsync(host, credentialName));
+        }
+
+        /// <summary>
         /// Logs in with a token from another identity provider, such as a Steam session ticket.
         /// </summary>
         /// <param name="externalCredentialType">The identity provider the token comes from.</param>
@@ -298,6 +317,29 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
             if (authLoginCallbackInfo.ResultCode is not Result.Success)
                 authLoginCallbackInfo = await AccountPortalAuthLoginAsync();
 
+            return await ConnectLoginWithEpicAccountAsync(authLoginCallbackInfo);
+        }
+
+        /// <summary>
+        /// Logs in to the Auth interface through the Developer Authentication Tool, then to the Connect interface with that account's ID token.
+        /// </summary>
+        /// <param name="host">The host and port the Developer Authentication Tool listens on.</param>
+        /// <param name="credentialName">The name of the credential in the Developer Authentication Tool.</param>
+        /// <returns>The result of the first step that failed, or <see cref="Result.Success"/>.</returns>
+        private async Task<Result> LoginWithDevAuthStepsAsync(string host, string credentialName)
+        {
+            Epic.OnlineServices.Auth.LoginCallbackInfo authLoginCallbackInfo = await DevAuthLoginAsync(host, credentialName);
+
+            return await ConnectLoginWithEpicAccountAsync(authLoginCallbackInfo);
+        }
+
+        /// <summary>
+        /// Logs in to the Connect interface with the ID token of an Epic account the Auth interface has logged in.
+        /// </summary>
+        /// <param name="authLoginCallbackInfo">The result of the Auth login.</param>
+        /// <returns>The result of the first step that failed, the Auth login among them, or <see cref="Result.Success"/>.</returns>
+        private async Task<Result> ConnectLoginWithEpicAccountAsync(Epic.OnlineServices.Auth.LoginCallbackInfo authLoginCallbackInfo)
+        {
             if (authLoginCallbackInfo.ResultCode is not Result.Success)
             {
                 Logger<PlayEveryWarePlatformProvider>.LogError($"The Epic account login failed with [{authLoginCallbackInfo.ResultCode}].");
@@ -420,6 +462,21 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         {
             TaskCompletionSource<Epic.OnlineServices.Auth.LoginCallbackInfo> taskCompletionSource = new();
             EOSManager.Instance.StartLoginWithLoginTypeAndToken(Epic.OnlineServices.Auth.LoginCredentialType.AccountPortal, id: null, token: null,
+                authLoginCallbackInfo => taskCompletionSource.TrySetResult(authLoginCallbackInfo));
+
+            return taskCompletionSource.Task;
+        }
+
+        /// <summary>
+        /// Logs in to the Auth interface with a credential held by the Developer Authentication Tool.
+        /// </summary>
+        /// <param name="host">The host and port the Developer Authentication Tool listens on.</param>
+        /// <param name="credentialName">The name of the credential in the Developer Authentication Tool.</param>
+        /// <returns>The login's result.</returns>
+        private static Task<Epic.OnlineServices.Auth.LoginCallbackInfo> DevAuthLoginAsync(string host, string credentialName)
+        {
+            TaskCompletionSource<Epic.OnlineServices.Auth.LoginCallbackInfo> taskCompletionSource = new();
+            EOSManager.Instance.StartLoginWithLoginTypeAndToken(Epic.OnlineServices.Auth.LoginCredentialType.Developer, host, credentialName,
                 authLoginCallbackInfo => taskCompletionSource.TrySetResult(authLoginCallbackInfo));
 
             return taskCompletionSource.Task;
