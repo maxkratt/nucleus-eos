@@ -419,27 +419,60 @@ namespace Nucleus.Integrations.EOS
             /* Only a listening socket owns every connection on the socket name. A client closes its one link through CloseConnection, so a peer that also hosts on this name keeps its own clients. */
             bool isListeningForConnectionRequests = _connectionRequestNotificationId is not Common.INVALID_NOTIFICATIONID;
 
+            /* Each removal is contained on its own: see LogStaleCallbackTable. A throw that ended Close here would leave the socket open on a dead link for good. */
             if (isListeningForConnectionRequests)
             {
-                _p2pInterface.RemoveNotifyPeerConnectionRequest(_connectionRequestNotificationId);
+                try
+                {
+                    _p2pInterface.RemoveNotifyPeerConnectionRequest(_connectionRequestNotificationId);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    LogStaleCallbackTable(exception);
+                }
+
                 _connectionRequestNotificationId = Common.INVALID_NOTIFICATIONID;
             }
 
             if (_connectionEstablishedNotificationId is not Common.INVALID_NOTIFICATIONID)
             {
-                _p2pInterface.RemoveNotifyPeerConnectionEstablished(_connectionEstablishedNotificationId);
+                try
+                {
+                    _p2pInterface.RemoveNotifyPeerConnectionEstablished(_connectionEstablishedNotificationId);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    LogStaleCallbackTable(exception);
+                }
+
                 _connectionEstablishedNotificationId = Common.INVALID_NOTIFICATIONID;
             }
 
             if (_connectionInterruptedNotificationId is not Common.INVALID_NOTIFICATIONID)
             {
-                _p2pInterface.RemoveNotifyPeerConnectionInterrupted(_connectionInterruptedNotificationId);
+                try
+                {
+                    _p2pInterface.RemoveNotifyPeerConnectionInterrupted(_connectionInterruptedNotificationId);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    LogStaleCallbackTable(exception);
+                }
+
                 _connectionInterruptedNotificationId = Common.INVALID_NOTIFICATIONID;
             }
 
             if (_connectionClosedNotificationId is not Common.INVALID_NOTIFICATIONID)
             {
-                _p2pInterface.RemoveNotifyPeerConnectionClosed(_connectionClosedNotificationId);
+                try
+                {
+                    _p2pInterface.RemoveNotifyPeerConnectionClosed(_connectionClosedNotificationId);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    LogStaleCallbackTable(exception);
+                }
+
                 _connectionClosedNotificationId = Common.INVALID_NOTIFICATIONID;
             }
 
@@ -456,6 +489,18 @@ namespace Nucleus.Integrations.EOS
             _localUserId = null;
             _socketId = default;
         }
+
+        /// <summary>
+        /// Reports that the EOS C# wrapper failed to forget a notification EOS itself has already removed.
+        /// </summary>
+        /// <param name="exception">What the wrapper threw.</param>
+        /// <remarks>
+        /// The wrapper removes the native notification first, then looks its own callback up by notification id in a static table, expecting exactly one.
+        /// With domain reload off that table outlives the platform while EOS restarts its ids, so an id can match a callback left from an earlier play session and the lookup throws.
+        /// The notification is gone either way, and the stale entry is never called, since EOS dispatches by client data, not by id; so the close carries on.
+        /// </remarks>
+        private static void LogStaleCallbackTable(InvalidOperationException exception) =>
+            Logger<EosP2PSocket>.LogWarning($"The EOS C# wrapper failed to forget a removed notification, which happens when its callback table outlives the platform with domain reload off: [{exception.Message}]. EOS removed the notification, so the close continues.");
 
         /// <summary>
         /// Hands one packet to EOS.
