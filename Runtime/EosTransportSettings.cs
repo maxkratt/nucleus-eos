@@ -19,7 +19,7 @@ namespace Nucleus.Integrations.EOS
         /// Whether Epic's relay servers may or must carry the connection.
         /// </summary>
         /// <remarks>
-        /// The host shares its value with clients, because <see cref="RelayControl.NoRelays"/> and <see cref="RelayControl.ForceRelays"/> cannot connect to each other.
+        /// The host and its players must set the same value, because <see cref="RelayControl.NoRelays"/> and <see cref="RelayControl.ForceRelays"/> cannot connect to each other.
         /// </remarks>
         public RelayControl RelayControl;
         /// <summary>

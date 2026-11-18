@@ -144,33 +144,8 @@ namespace Nucleus.Integrations.EOS
                 return false;
             }
 
-            SetRelayControlOptions setRelayControlOptions = new() { RelayControl = eosTransportSettings.RelayControl };
-            Result result = p2pInterface.SetRelayControl(ref setRelayControlOptions);
-
-            if (result is Result.Disabled)
-            {
-                Logger<EosP2PSocket>.LogWarning($"This platform does not allow the EOS relay control to change, so [{eosTransportSettings.RelayControl}] is not applied.");
-            }
-            else if (result is not Result.Success)
-            {
-                Logger<EosP2PSocket>.LogError($"EOS refused the relay control [{eosTransportSettings.RelayControl}]: [{result}].");
-
+            if (!TryApplySettings(new EosP2PSettingsTarget(p2pInterface), eosTransportSettings))
                 return false;
-            }
-
-            SetPacketQueueSizeOptions setPacketQueueSizeOptions = new()
-            {
-                IncomingPacketQueueMaxSizeBytes = eosTransportSettings.IncomingPacketQueueMaximumBytes,
-                OutgoingPacketQueueMaxSizeBytes = eosTransportSettings.OutgoingPacketQueueMaximumBytes
-            };
-            result = p2pInterface.SetPacketQueueSize(ref setPacketQueueSizeOptions);
-
-            if (result is not Result.Success)
-            {
-                Logger<EosP2PSocket>.LogError($"EOS refused the packet queue sizes [{eosTransportSettings.IncomingPacketQueueMaximumBytes}] and [{eosTransportSettings.OutgoingPacketQueueMaximumBytes}]: [{result}].");
-
-                return false;
-            }
 
             _p2pInterface = p2pInterface;
             _localUserId = localUserId;
@@ -488,6 +463,47 @@ namespace Nucleus.Integrations.EOS
             _p2pInterface = null;
             _localUserId = null;
             _socketId = default;
+        }
+
+        /// <summary>
+        /// Applies the relay control and the packet queue sizes to a P2P settings target.
+        /// </summary>
+        /// <typeparam name="T0">The target type, a struct in production so no allocation is made.</typeparam>
+        /// <param name="target">The target to apply the settings to.</param>
+        /// <param name="eosTransportSettings">The settings holding the relay mode and the queue sizes.</param>
+        /// <returns>True when the settings were applied, or the relay control was disabled by the platform; false after logging a refusal.</returns>
+        /// <remarks>A platform that does not allow the relay control to change is only warned about, and the queue sizes are still applied.</remarks>
+        internal static bool TryApplySettings<T0>(T0 target, EosTransportSettings eosTransportSettings) where T0 : IEosP2PSettingsTarget
+        {
+            SetRelayControlOptions setRelayControlOptions = new() { RelayControl = eosTransportSettings.RelayControl };
+            Result result = target.SetRelayControl(ref setRelayControlOptions);
+
+            if (result is Result.Disabled)
+            {
+                Logger<EosP2PSocket>.LogWarning($"This platform does not allow the EOS relay control to change, so [{eosTransportSettings.RelayControl}] is not applied.");
+            }
+            else if (result is not Result.Success)
+            {
+                Logger<EosP2PSocket>.LogError($"EOS refused the relay control [{eosTransportSettings.RelayControl}]: [{result}].");
+
+                return false;
+            }
+
+            SetPacketQueueSizeOptions setPacketQueueSizeOptions = new()
+            {
+                IncomingPacketQueueMaxSizeBytes = eosTransportSettings.IncomingPacketQueueMaximumBytes,
+                OutgoingPacketQueueMaxSizeBytes = eosTransportSettings.OutgoingPacketQueueMaximumBytes
+            };
+            result = target.SetPacketQueueSize(ref setPacketQueueSizeOptions);
+
+            if (result is not Result.Success)
+            {
+                Logger<EosP2PSocket>.LogError($"EOS refused the packet queue sizes [{eosTransportSettings.IncomingPacketQueueMaximumBytes}] and [{eosTransportSettings.OutgoingPacketQueueMaximumBytes}]: [{result}].");
+
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
