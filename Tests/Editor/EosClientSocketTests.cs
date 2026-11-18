@@ -124,6 +124,61 @@ namespace Nucleus.Integrations.EOS.Tests
         }
 
         /// <summary>
+        /// A provider releasing its platform shuts a connecting client down at once, so the CoreManager's own shutdown afterwards has nothing left to close.
+        /// </summary>
+        /// <returns>The test's frames.</returns>
+        [UnityTest]
+        public IEnumerator ProviderReleasingShutsTransportDown()
+        {
+            ManualLoopStepProvider manualLoopStepProvider = new();
+            CoreManager coreManager = new(tickRate: TickRate, networkLoopStepProvider: manualLoopStepProvider);
+            NeverReadyPlatformProvider neverReadyPlatformProvider = new();
+
+            /* A managed ProductUserId with no native handle: nothing on this path calls into the native EOS library. */
+            EosTransport eosTransport = new()
+            {
+                PlatformProvider = neverReadyPlatformProvider,
+                HostUserId = new ProductUserId()
+            };
+
+            try
+            {
+                Stopwatch waitStopwatch = Stopwatch.StartNew();
+                Task<bool> addTask = coreManager.TransportManager.TryAddTransportAsync(eosTransport);
+
+                while (!addTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
+                {
+                    manualLoopStepProvider.AdvanceFrame();
+
+                    yield return null;
+                }
+
+                Assert.That(addTask.IsCompleted && addTask.Result, Is.True, "The transport was not added.");
+
+                waitStopwatch.Restart();
+                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(Invoker.Client);
+
+                while (!connectTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
+                {
+                    manualLoopStepProvider.AdvanceFrame();
+
+                    yield return null;
+                }
+
+                Assert.That(connectTask.IsCompleted, Is.True, "The client connect did not complete.");
+                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(1u));
+
+                neverReadyPlatformProvider.Release();
+
+                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(0u), "The client did not stop when the platform was released.");
+            }
+            finally
+            {
+                coreManager.Deinitialize();
+            }
+        }
+
+        /// <summary>
         /// Records each <see cref="EosTransport.PeerConnectionClosed"/>.
         /// </summary>
         /// <param name="connection">The link's Connection.</param>
@@ -191,6 +246,9 @@ namespace Nucleus.Integrations.EOS.Tests
             }
 
             /// <inheritdoc/>
+            public event ReleasingHandler? Releasing;
+
+            /// <inheritdoc/>
             public PlatformInterface? PlatformInterface => null;
 
             /// <inheritdoc/>
@@ -203,6 +261,11 @@ namespace Nucleus.Integrations.EOS.Tests
             /// How many handlers are subscribed to <see cref="Ready"/>.
             /// </summary>
             public uint ReadySubscriberCount { get; private set; }
+
+            /// <summary>
+            /// Raises <see cref="Releasing"/>, as a provider does just before it releases the platform.
+            /// </summary>
+            public void Release() => Releasing?.Invoke(this);
         }
     }
 }

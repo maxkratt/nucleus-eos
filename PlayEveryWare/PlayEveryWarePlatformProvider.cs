@@ -15,8 +15,9 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
     /// </summary>
     /// <remarks>
     /// <see cref="EOSManager"/> creates and ticks the platform, on Unity's main thread, which also runs the Nucleus network loop.
-    /// The provider is ready once <see cref="EOSManager"/> holds a platform and a Product User ID, through the login methods here or through <see cref="EOSManager"/> directly.
-    /// <see cref="Ready"/> is raised only for a Connect login <see cref="EOSManager"/> starts with its StartConnectLogin methods; a game that sets the user another way, by creating a user or transferring a Device ID account, should log in once more afterwards.
+    /// The provider is ready once <see cref="EOSManager"/> holds a platform and the provider has heard a Connect login succeed, through the login methods here or through <see cref="EOSManager"/>'s StartConnectLogin methods directly.
+    /// It records the user from those logins rather than reading <see cref="EOSManager"/>'s, because <see cref="EOSManager"/> keeps its user in a static that outlives the platform: with domain reload off, the next play session would inherit a user whose native handle died with the released platform.
+    /// So create the provider before logging in, and a game that sets the user another way, by creating a user or transferring a Device ID account, should log in once more afterwards.
     /// <see cref="EOSManager"/> refreshes a Connect login before it expires, by logging in again with the options of the first successful login in the process; for an Epic account login it takes a fresh ID token first.
     /// Keep to one login type per run, since a later login of another type is refreshed with the first one's credentials.
     /// PlayEveryWare publishes <see cref="EOSManager"/> only through its static Instance, so the provider reads it there.
@@ -27,6 +28,10 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// <inheritdoc/>
         /// <remarks>Raised on Unity's main thread after each successful Connect login, the refreshes <see cref="EOSManager"/> makes among them.</remarks>
         public event ReadyHandler? Ready;
+
+        /// <inheritdoc/>
+        /// <remarks>Raised on Unity's main thread when <see cref="EOSManager"/> shuts down as the application quits, which in the Editor includes leaving play mode, before it releases the platform.</remarks>
+        public event ReleasingHandler? Releasing;
 
         /// <summary>
         /// How long a login method waits before it gives up and reports <see cref="Result.TimedOut"/>.
@@ -43,7 +48,8 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         public PlatformInterface? PlatformInterface => EOSManager.Instance.GetEOSPlatformInterface();
 
         /// <inheritdoc/>
-        public ProductUserId? LocalUserId => EOSManager.Instance.GetProductUserId();
+        /// <remarks>Set by each successful Connect login the provider hears, and cleared when the platform is released.</remarks>
+        public ProductUserId? LocalUserId { get; private set; }
 
         /// <inheritdoc/>
         public bool IsReady => PlatformInterface is not null && LocalUserId is not null;
@@ -64,9 +70,21 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         private bool _isLoggingIn;
 
         /// <summary>
-        /// Creates a new instance and starts listening for Connect logins.
+        /// True once <see cref="Dispose"/> has run, so the close listener <see cref="EOSManager"/> still holds raises nothing.
         /// </summary>
-        public PlayEveryWarePlatformProvider() => EOSManager.Instance.AddConnectLoginListener(this);
+        private bool _isDisposed;
+
+        /// <summary>
+        /// Creates a new instance and starts listening for Connect logins and for the application closing.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="EOSManager"/> offers no way to remove a close listener, so a disposed provider stays in its list and ignores the call.
+        /// </remarks>
+        public PlayEveryWarePlatformProvider()
+        {
+            EOSManager.Instance.AddConnectLoginListener(this);
+            EOSManager.Instance.AddApplicationCloseListener(OnApplicationClosing);
+        }
 
         /// <summary>
         /// Logs in with this device's Device ID, creating the Device ID and the Product User ID the first time.
@@ -133,19 +151,40 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         }
 
         /// <summary>
-        /// Raises <see cref="Ready"/> after a Connect login made through <see cref="EOSManager"/>.
+        /// Records the user of a successful Connect login made through <see cref="EOSManager"/> and raises <see cref="Ready"/>.
         /// </summary>
         /// <param name="loginCallbackInfo">The result of the login.</param>
         public void OnConnectLogin(LoginCallbackInfo loginCallbackInfo)
         {
-            if (loginCallbackInfo.ResultCode is Result.Success && IsReady)
+            if (loginCallbackInfo.ResultCode is not Result.Success)
+                return;
+
+            LocalUserId = loginCallbackInfo.LocalUserId;
+
+            if (IsReady)
                 Ready?.Invoke(this);
         }
 
         /// <summary>
-        /// Stops listening for Connect logins.
+        /// Stops listening for Connect logins and for the application closing.
         /// </summary>
-        public void Dispose() => EOSManager.Instance.RemoveConnectLoginListener(this);
+        public void Dispose()
+        {
+            _isDisposed = true;
+            EOSManager.Instance.RemoveConnectLoginListener(this);
+        }
+
+        /// <summary>
+        /// Raises <see cref="Releasing"/> as <see cref="EOSManager"/> begins to shut down, while the platform still exists.
+        /// </summary>
+        private void OnApplicationClosing()
+        {
+            if (_isDisposed)
+                return;
+
+            Releasing?.Invoke(this);
+            LocalUserId = null;
+        }
 
         /// <summary>
         /// Starts a login unless one cannot or need not run.

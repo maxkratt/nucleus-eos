@@ -47,8 +47,27 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// Supplies the EOS platform and the logged-in local user to both halves.
         /// </summary>
-        /// <remarks>Read when a half connects.</remarks>
-        public IEosPlatformProvider? PlatformProvider;
+        /// <remarks>
+        /// Read when a half connects.
+        /// The transport shuts itself down when the provider raises <see cref="IEosPlatformProvider.Releasing"/>, so it never calls into a released platform.
+        /// </remarks>
+        public IEosPlatformProvider? PlatformProvider
+        {
+            get => _platformProvider;
+            set
+            {
+                if (ReferenceEquals(value, _platformProvider))
+                    return;
+
+                if (_platformProvider is not null)
+                    _platformProvider.Releasing -= OnPlatformProviderReleasing;
+
+                _platformProvider = value;
+
+                if (_platformProvider is not null)
+                    _platformProvider.Releasing += OnPlatformProviderReleasing;
+            }
+        }
 
         /// <summary>
         /// The Product User ID of the host a client connects to.
@@ -72,6 +91,11 @@ namespace Nucleus.Integrations.EOS
         public ConnectionRequestCheckHandler? ConnectionRequestCheck;
 
         /// <summary>
+        /// The provider behind <see cref="PlatformProvider"/>, held so its <see cref="IEosPlatformProvider.Releasing"/> subscription moves with it.
+        /// </summary>
+        private IEosPlatformProvider? _platformProvider;
+
+        /// <summary>
         /// Creates a new instance whose maximum transmission unit is the largest packet EOS sends.
         /// </summary>
         /// <remarks>Set here because the sockets size their Connection buffers from it when they initialize, which comes after construction.</remarks>
@@ -84,6 +108,26 @@ namespace Nucleus.Integrations.EOS
         /// <inheritdoc/>
         /// <remarks>The server half refuses connection requests past this many connected and accepted peers.</remarks>
         public override void SetMaximumConnections(uint maximumConnections) => ServerConfiguration.MaximumConnections = maximumConnections;
+
+        /// <summary>
+        /// Shuts both halves down while the platform still exists, so a later shutdown, such as the CoreManager's own on exit, finds nothing left to close in EOS.
+        /// </summary>
+        /// <param name="eosPlatformProvider">The provider whose platform is about to be released.</param>
+        /// <remarks>
+        /// The shutdown's EOS calls all run before its first await, so they finish before the provider releases the platform.
+        /// An exception is logged rather than thrown into the provider, which is mid-release.
+        /// </remarks>
+        private async void OnPlatformProviderReleasing(IEosPlatformProvider eosPlatformProvider)
+        {
+            try
+            {
+                await ShutdownAsync();
+            }
+            catch (Exception exception)
+            {
+                Logger<EosTransport>.LogError($"Shutting the transport down before the EOS platform is released threw [{exception}].");
+            }
+        }
 
         /// <summary>
         /// Raises <see cref="PeerConnectionClosed"/>, logging rather than throwing what a handler throws.
