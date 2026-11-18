@@ -301,7 +301,8 @@ namespace Nucleus.Integrations.EOS
 
                         _connectDeadlineTimestamp = UnsetConnectDeadlineTimestamp;
 
-                        if (!TryDriveLocalStateTo(Invoker.Client, LocalConnectionState.Connected))
+                        /* One step from Connecting: the state walk assumes it starts Disconnected, so it would pass through Disconnecting and Disconnected first. */
+                        if (TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Connected, Connection) is not ConnectionStateChangeResult.Success)
                         {
                             FailConnect();
 
