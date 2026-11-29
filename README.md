@@ -4,7 +4,7 @@ An Epic Online Services P2P transport for the Nucleus netcode engine. Players ho
 
 Status: in testing. Two EOS users have connected on one PC; across separate networks and on mobile it has not been run yet. See Tested below.
 
-The core depends only on Epic's C# SDK, so PlayEveryWare's plugin is optional. `Documentation~/DesignNotes.md` explains the design and records the bugs that running it turned up.
+The core depends only on Epic's C# SDK, so PlayEveryWare's plugin is optional. `Documentation~/Setup.md` walks through the Epic Developer Portal, PlayEveryWare and the transport, and shows a provider for a game that brings its own EOS. `Documentation~/DesignNotes.md` explains the design and records the bugs that running it turned up.
 
 ## Requirements
 
@@ -46,7 +46,7 @@ transport.PlatformProvider = provider;
 transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
 ```
 
-`LoginWithEpicAccountAsync` and `LoginWithExternalTokenAsync` cover Epic accounts and other identity providers, and `LoginWithDevAuthAsync` logs in through EOS's Developer Authentication Tool during development. `EOSManager` refreshes the Connect login before it expires. Without PlayEveryWare, implement `IEosPlatformProvider` yourself.
+`LoginWithEpicAccountAsync` and `LoginWithExternalTokenAsync` cover Epic accounts and other identity providers, and `LoginWithDevAuthAsync` logs in through EOS's Developer Authentication Tool during development. `EOSManager` refreshes the Connect login before it expires. Without PlayEveryWare, implement `IEosPlatformProvider` yourself; `Documentation~/Setup.md` has an example.
 
 Sharing the host's Product User ID with the players who join it is left to the game, for example through EOS Lobbies or a friend invite.
 

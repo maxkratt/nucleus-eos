@@ -2,6 +2,7 @@
 
 ## Nucleus EOS 0.4.0
 
+- Documentation~/Setup.md, a setup guide: the Epic Developer Portal, PlayEveryWare's plugin, then the transport, and an IEosPlatformProvider for a game that creates and logs in its own EOS platform.
 - Host migration (Nucleus Pro, Nucleus 0.6.0 or later): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. A remaining player takes over and publishes its Product User ID through a Newfarm directory, and the others rejoin it. EosSessionHost carries the session for NewfarmHostMigration, ported from the Steamworks transport's.
 - EosNetworkTransport gains a Connecting Timeout field, 30 seconds by default, carried to Configuration.ConnectingTimeoutSeconds. A build's join timed out at 10 seconds because EOS's messaging connection took 6 seconds to come up after login.
 - The Host and Join sample's `-eosSendBurst` launch argument sends a burst of test payloads to the host once the launch join authenticates. A run sent 64 payloads of 64 KiB from client to host, all intact and in order.

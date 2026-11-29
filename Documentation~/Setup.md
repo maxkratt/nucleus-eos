@@ -1,0 +1,168 @@
+# Setting up Nucleus EOS
+
+This guide goes from an empty Epic Developer Portal product to two players connected over EOS P2P. It sets things up in three steps: the Developer Portal, PlayEveryWare's EOS plugin, then the transport. If you bring the EOS SDK another way, do the portal step, then skip to [Without PlayEveryWare](#without-playeveryware).
+
+## 1. The Epic Developer Portal
+
+Sign in at [dev.epicgames.com/portal](https://dev.epicgames.com/portal) with an Epic account in your organisation.
+
+1. Create a product. You can rename it later.
+2. Add a client policy, then a client. In **Product Settings > Clients**, under **Client policies**, add a client policy of the predefined **Peer2Peer** type, Epic's policy for peer-hosted matches, with **User required** checked. Then under **Clients**, add a client that uses it.
+3. Copy the SDK credentials. The **SDK Download & Credentials** tab of **Product Settings** lists the Product ID, the Sandbox ID, the Deployment ID, and the client's Client ID and Client Secret. The **Key** button next to the client credentials shows the encryption key, which EOS created along with them.
+4. Only for Epic account logins, Dev Auth included: open the product's application under **Epic Account Services** and fill in its three tabs: **Brand Settings**, **Permissions** (Basic Profile is the lowest level), and **Linked Clients**, where you pick the client from step 2 and save. Until Epic's brand review passes, only accounts in your organisation can log in. Device ID and external token logins go through the Connect interface alone and do not need this.
+
+The Developer Portal's layout changes from time to time. If a name here does not match, Epic's documentation at [dev.epicgames.com/docs](https://dev.epicgames.com/docs) is the authority.
+
+## 2. PlayEveryWare's EOS plugin
+
+The transport is built against PlayEveryWare's plugin 6.2.0.
+
+1. Install it. In the Package Manager, **+ > Install package from git URL**, add `https://github.com/PlayEveryWare/eos_plugin_for_unity_upm.git#v6.2.0`. Git LFS must be installed.
+2. Configure it. Open **EOS Plugin > EOS Configuration** and paste in the product name, the IDs, the client credentials and the encryption key from step 1. The product version can be any number, but it cannot be empty. Click **Save All Changes**. The plugin writes the configuration to `Assets/StreamingAssets/EOS`.
+3. Add EOSManager to the scene. Add the `EOSManager` component to a GameObject in each scene that uses EOS. The plugin's `Singletons.prefab` does the same, but in 6.2.0 it ships only with the plugin's Standard Samples, which must be imported from the Package Manager first. `EOSManager` creates the platform when it wakes and ticks it every frame on the main thread, which is what the transport expects.
+
+PlayEveryWare's own [configuration guide](https://github.com/EOS-Contrib/eos_plugin_for_unity/blob/stable/com.playeveryware.eos/Documentation~/configure_plugin.md) has screenshots of each step.
+
+## 3. The transport
+
+1. Install Nucleus EOS. In the Package Manager, **+ > Install package from git URL**, add `https://github.com/maxkratt/nucleus-eos.git`. With PlayEveryWare installed it compiles on its own.
+2. Add the transport component. Add an `EosNetworkTransport` beside the scene's `UnityTransportManager`. Its fields are the socket name, the relay mode, the maximum connections and the connecting timeout. The host and every player must use the same socket name and relay mode.
+3. Log in and hand the transport a provider. Create the provider before logging in, then pick one login:
+
+```csharp
+using Epic.OnlineServices;
+using Nucleus.Integrations.EOS;
+using Nucleus.Integrations.EOS.PlayEveryWare;
+using Nucleus.Integrations.Unity.Managers.Transports;
+
+PlayEveryWarePlatformProvider provider = new();
+
+// Pick one.
+Result result = await provider.LoginWithDeviceIdAsync("Player");
+// Result result = await provider.LoginWithDevAuthAsync("localhost:8888", "Player1");
+// Result result = await provider.LoginWithEpicAccountAsync();
+
+// EosNetworkTransport.EosTransport is null until the transport manager has added the transport.
+await unityTransportManager.EnsureAddedAsync();
+
+EosTransport transport = eosNetworkTransport.EosTransport;
+transport.PlatformProvider = provider;
+```
+
+4. Host or join. The host starts with `unityTransportManager.StartHostAsync(eosNetworkTransport)`, and shares its Product User ID (`provider.LocalUserId.ToString()`) with its players. A player sets the host's ID, then starts its client:
+
+```csharp
+transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
+await unityTransportManager.StartClientAsync(eosNetworkTransport);
+```
+
+Sharing the host's ID is left to the game, for example through EOS Lobbies, a friend invite or the Newfarm directory that host migration uses.
+
+### Which login to use
+
+- Device ID needs no account and no user interaction, so it suits testing and games without accounts. The user is tied to the device and is lost if the device is wiped.
+- Dev Auth is for development only. Run the Developer Authentication Tool from the `SDK/Tools` folder of the EOS SDK download (`EOS_DevAuthTool`), enter a port for it to listen on, sign in with an Epic account in your organisation and name the credential. Pass the tool's host and port and that name to `LoginWithDevAuthAsync`. Each credential is one Epic account, so two instances on one machine need two credentials, or one logs in with its Device ID instead.
+- Epic account opens Epic's account portal the first time, then logs in without asking.
+- An external token, such as a Steam session ticket, goes through `LoginWithExternalTokenAsync`.
+
+`EOSManager` refreshes the login before it expires. Keep to one login type per run.
+
+### Trying it
+
+The Host and Join sample logs in, hosts and joins from an IMGUI screen. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance and press **Join**.
+
+## Without PlayEveryWare
+
+The transport only needs an `IEosPlatformProvider`: an object that hands over a platform and a logged-in Product User ID, and says when either appears or is about to go. The game still owns everything else:
+
+- It creates the platform, logs in through the Connect interface, and keeps that login fresh.
+- It ticks the platform on the thread that runs the Nucleus network loop, Unity's main thread.
+- It raises `Releasing` before releasing the platform, so the transport closes its connections while EOS still exists. A call after the release crashes inside the native library.
+
+Two things replace what PlayEveryWare brought. The package's assemblies compile only when `com.playeveryware.eos` is installed or `NUCLEUS_EOS` is defined, so add `NUCLEUS_EOS` to the scripting define symbols. They also reference the EOS C# SDK as an assembly named `com.Epic.OnlineServices`, so bring the SDK's C# source under an assembly definition of exactly that name.
+
+A provider for a platform the game created itself:
+
+```csharp
+#nullable enable annotations
+using Epic.OnlineServices;
+using Epic.OnlineServices.Connect;
+using Epic.OnlineServices.Platform;
+using Nucleus.Integrations.EOS;
+
+public sealed class GamePlatformProvider : IEosPlatformProvider
+{
+    public event ReadyHandler? Ready;
+    public event ReleasingHandler? Releasing;
+
+    public PlatformInterface? PlatformInterface { get; private set; }
+    public ProductUserId? LocalUserId { get; private set; }
+    public bool IsReady => PlatformInterface is not null && LocalUserId is not null;
+
+    // Call once a Connect login has succeeded.
+    public void SetLoggedIn(PlatformInterface platformInterface, in LoginCallbackInfo loginCallbackInfo)
+    {
+        PlatformInterface = platformInterface;
+        LocalUserId = loginCallbackInfo.LocalUserId;
+
+        Ready?.Invoke(this);
+    }
+
+    // Call just before releasing the platform.
+    public void NotifyReleasing()
+    {
+        Releasing?.Invoke(this);
+
+        PlatformInterface = null;
+        LocalUserId = null;
+    }
+}
+```
+
+And the game side, which logs in, hands the provider to the transport, ticks the platform and shuts down in the right order:
+
+```csharp
+#nullable enable annotations
+using Epic.OnlineServices;
+using Epic.OnlineServices.Connect;
+using Epic.OnlineServices.Platform;
+using Nucleus.Integrations.EOS.Unity;
+using UnityEngine;
+
+public class GameEosLogin : MonoBehaviour
+{
+    [SerializeField]
+    private EosNetworkTransport _eosNetworkTransport;
+    private readonly GamePlatformProvider _gamePlatformProvider = new();
+    private PlatformInterface _platformInterface;
+
+    public void Login(PlatformInterface platformInterface, Credentials credentials)
+    {
+        _platformInterface = platformInterface;
+
+        LoginOptions loginOptions = new() { Credentials = credentials };
+        platformInterface.GetConnectInterface().Login(ref loginOptions, clientData: null, OnConnectLogin);
+    }
+
+    public void Shutdown()
+    {
+        _gamePlatformProvider.NotifyReleasing();
+        _platformInterface.Release();
+    }
+
+    private void OnConnectLogin(ref LoginCallbackInfo loginCallbackInfo)
+    {
+        if (loginCallbackInfo.ResultCode is not Result.Success)
+            return;
+
+        _gamePlatformProvider.SetLoggedIn(_platformInterface, loginCallbackInfo);
+
+        // The transport manager must have added the transport by now.
+        _eosNetworkTransport.EosTransport!.PlatformProvider = _gamePlatformProvider;
+    }
+
+    private void Update() => _platformInterface?.Tick();
+}
+```
+
+A real game also handles the logins that fail with `InvalidUser` by creating the user with `ConnectInterface.CreateUser`, and logs in again when `ConnectInterface.AddNotifyAuthExpiration` warns that the login is about to expire, raising `Ready` once more when it succeeds. `PlayEveryWarePlatformProvider` in this package shows the first; with PlayEveryWare, `EOSManager` does the second.
