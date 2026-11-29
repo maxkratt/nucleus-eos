@@ -10,7 +10,7 @@ Why the transport is built the way it is, and what running it turned up. Each en
 
 ### Only reliable packets are split
 
-The maximum transmission unit is read from `P2PInterface.MAX_PACKET_SIZE`, 1170 bytes, rather than hard-coded. Nucleus already keeps unreliable payloads inside the transport's maximum transmission unit, so only reliable payloads can be larger. Those are framed with a one-byte header (whole, piece, last piece) and sent in pieces of up to 1169 bytes on `ReliableOrdered`, which keeps the pieces in order, so no sequence numbers are needed. A payload past 16 MiB is dropped and the receiver skips to its last piece.
+The maximum transmission unit is read from `P2PInterface.MAX_PACKET_SIZE`, 1170 bytes, rather than hard-coded. Nucleus already keeps unreliable payloads inside the transport's maximum transmission unit, so only reliable payloads can be larger. Those are framed with a one-byte header (whole, first piece, piece, last piece) and sent in pieces of up to 1169 bytes on `ReliableOrdered`, which keeps the pieces in order, so no sequence numbers are needed. The first piece's header is followed by the payload's whole length in 4 bytes, so the receiver rents its array once at that size rather than growing it as pieces arrive; a stream whose pieces do not add up to that length is dropped. A payload that declares more than 16 MiB is dropped and the receiver skips to its last piece.
 
 ### Notifications are queued and applied on the network loop
 

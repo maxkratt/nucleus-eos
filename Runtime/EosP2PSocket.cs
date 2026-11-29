@@ -1,5 +1,6 @@
 #nullable enable annotations
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using CodeBoost.Logging;
 using CodeBoost.Performance;
@@ -87,7 +88,7 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <remarks>
         /// Keyed by the handle rather than the ProductUserId, because the receive pass reuses one ProductUserId object for every packet and must never store it.
-        /// Each array is rented from <see cref="TrackedArrayPool{T0}"/> and returned when the payload completes into a packet the engine returns, or when the peer is released.
+        /// Each array is rented from <see cref="TrackedArrayPool{T0}"/> once, at the length the payload's first piece declares, and returned when the payload completes into a packet the engine returns, or when the peer is released.
         /// </remarks>
         private readonly Dictionary<IntPtr, Reassembly> _reassembliesByRemoteUserHandle = new();
 
@@ -140,7 +141,7 @@ namespace Nucleus.Integrations.EOS
         private const byte WholeReliableHeader = 0;
 
         /// <summary>
-        /// The reliable header of a packet that carries a piece of a payload, with more pieces to follow.
+        /// The reliable header of a packet that carries a middle piece of a payload, with more pieces to follow.
         /// </summary>
         private const byte PieceReliableHeader = 1;
 
@@ -148,6 +149,17 @@ namespace Nucleus.Integrations.EOS
         /// The reliable header of a packet that carries the last piece of a payload.
         /// </summary>
         private const byte LastPieceReliableHeader = 2;
+
+        /// <summary>
+        /// The reliable header of a packet that carries the first piece of a payload, followed by the payload's whole length in <see cref="PayloadLengthLength"/> bytes, little endian.
+        /// </summary>
+        /// <remarks>The length lets the receiver rent the reassembly array once, at its final size, instead of growing it as the pieces arrive.</remarks>
+        private const byte FirstPieceReliableHeader = 3;
+
+        /// <summary>
+        /// The bytes after <see cref="FirstPieceReliableHeader"/> that hold the payload's whole length.
+        /// </summary>
+        private const int PayloadLengthLength = 4;
 
         /// <summary>
         /// The largest reliable payload a peer may send in pieces; a longer one is dropped rather than held in memory.
@@ -304,7 +316,8 @@ namespace Nucleus.Integrations.EOS
         /// <returns>True when EOS queued every packet; false after logging its refusal.</returns>
         /// <remarks>
         /// An unreliable payload goes out as it is, since Nucleus keeps those within the maximum transmission unit.
-        /// A reliable one carries a one byte header and is split into pieces when it does not fit one packet; ReliableOrdered delivery keeps the pieces in order, so the header only has to mark the last.
+        /// A reliable one carries a one byte header and is split into pieces when it does not fit one packet; ReliableOrdered delivery keeps the pieces in order.
+        /// The first piece's header is followed by the payload's whole length, so the receiver can rent its array once; the others only mark whether they are the last.
         /// Only called while this is open.
         /// </remarks>
         internal bool TrySendPacket(ProductUserId remoteUserId, Channel channel, ArraySegment<byte> payload, out bool isReliableStreamBroken)
@@ -319,21 +332,14 @@ namespace Nucleus.Integrations.EOS
             if (packetReliability is not PacketReliability.ReliableOrdered)
                 return TrySendRawPacket(remoteUserId, channelByte, packetReliability, payload);
 
-            int pieceCapacity = _packetBuffer.Length - ReliableHeaderLength;
             int sentLength = 0;
 
             /* A do loop, so an empty payload still sends its header. */
             do
             {
-                int pieceLength = Math.Min(pieceCapacity, payload.Count - sentLength);
-                bool isLastPiece = sentLength + pieceLength == payload.Count;
+                int packetLength = WriteReliablePiece(_packetBuffer, payload, sentLength, out int pieceLength);
 
-                _packetBuffer[0] = isLastPiece ? (sentLength == 0 ? WholeReliableHeader : LastPieceReliableHeader) : PieceReliableHeader;
-                /* Skipped when empty, since an empty payload may have no array at all. */
-                if (pieceLength > 0)
-                    Buffer.BlockCopy(payload.Array!, payload.Offset + sentLength, _packetBuffer, ReliableHeaderLength, pieceLength);
-
-                if (!TrySendRawPacket(remoteUserId, channelByte, packetReliability, new(_packetBuffer, 0, ReliableHeaderLength + pieceLength)))
+                if (!TrySendRawPacket(remoteUserId, channelByte, packetReliability, new(_packetBuffer, 0, packetLength)))
                 {
                     isReliableStreamBroken = sentLength > 0;
 
@@ -405,12 +411,12 @@ namespace Nucleus.Integrations.EOS
 
                 if (channel is Channel.Unreliable)
                 {
-                    payload = CopyOfPacketBuffer(offset: 0, (int)bytesWritten);
+                    payload = CopyOfPacketBuffer(_packetBuffer, offset: 0, (int)bytesWritten);
 
                     return true;
                 }
 
-                if (TryReassemble((int)bytesWritten, out payload))
+                if (TryReassemble(_receivedRemoteUserId, _packetBuffer, (int)bytesWritten, out payload))
                     return true;
             }
         }
@@ -634,6 +640,186 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
+        /// Adds a received reliable packet to its sender's payload.
+        /// </summary>
+        /// <param name="remoteUserId">The peer that sent the packet. Read only for its handle, and for a log line when the packet is malformed.</param>
+        /// <param name="packetBuffer">The array EOS wrote the packet into, from its first byte.</param>
+        /// <param name="packetLength">The bytes EOS wrote into <paramref name="packetBuffer"/>, header included.</param>
+        /// <param name="payload">The completed payload.</param>
+        /// <returns>True when the packet completed a payload; false when it was a piece with more to come, or was dropped.</returns>
+        internal bool TryReassemble(ProductUserId remoteUserId, byte[] packetBuffer, int packetLength, out ArraySegment<byte> payload)
+        {
+            payload = default;
+
+            IntPtr remoteUserHandle = remoteUserId.InnerHandle;
+
+            if (packetLength < ReliableHeaderLength)
+            {
+                if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                    Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{remoteUserId}] that has no header. {MalformedPacketsQuietedText}");
+
+                return false;
+            }
+
+            byte header = packetBuffer[0];
+            int pieceLength = packetLength - ReliableHeaderLength;
+            bool isReassembling = _reassembliesByRemoteUserHandle.TryGetValue(remoteUserHandle, out Reassembly reassembly);
+
+            switch (header)
+            {
+                case WholeReliableHeader:
+                    if (isReassembling)
+                    {
+                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                            Logger<EosP2PSocket>.LogWarning($"Dropped an unfinished reliable payload from [{remoteUserId}], which sent a whole one before its last piece. {MalformedPacketsQuietedText}");
+
+                        ReleasePeer(remoteUserId);
+                    }
+
+                    payload = CopyOfPacketBuffer(packetBuffer, ReliableHeaderLength, pieceLength);
+
+                    return true;
+                case FirstPieceReliableHeader:
+                {
+                    if (isReassembling)
+                    {
+                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                            Logger<EosP2PSocket>.LogWarning($"Dropped an unfinished reliable payload from [{remoteUserId}], which started another before its last piece. {MalformedPacketsQuietedText}");
+
+                        ReleasePeer(remoteUserId);
+                    }
+
+                    int firstPieceLength = pieceLength - PayloadLengthLength;
+
+                    if (firstPieceLength < 0)
+                    {
+                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{remoteUserId}] whose first piece is too short to hold the payload's length. {MalformedPacketsQuietedText}");
+
+                        return false;
+                    }
+
+                    int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(packetBuffer.AsSpan(ReliableHeaderLength, PayloadLengthLength));
+
+                    /* A payload that would not need splitting, or would end inside this packet, cannot be framed this way. */
+                    if (payloadLength <= firstPieceLength || payloadLength > MaximumReassembledBytes)
+                    {
+                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable payload from [{remoteUserId}] that declares [{payloadLength}] bytes, which is not between [{firstPieceLength + 1}] and [{MaximumReassembledBytes}]. {MalformedPacketsQuietedText}");
+
+                        /* Its remaining pieces are skipped up to its last, so its tail is not taken for the start of the next payload. */
+                        _reassembliesByRemoteUserHandle[remoteUserHandle] = default;
+
+                        return false;
+                    }
+
+                    byte[] array = TrackedArrayPool<byte>.Rent(payloadLength);
+
+                    Buffer.BlockCopy(packetBuffer, ReliableHeaderLength + PayloadLengthLength, array, 0, firstPieceLength);
+                    _reassembliesByRemoteUserHandle[remoteUserHandle] = new(array, firstPieceLength, payloadLength);
+
+                    return false;
+                }
+                case PieceReliableHeader:
+                case LastPieceReliableHeader:
+                {
+                    bool isLastPiece = header is LastPieceReliableHeader;
+
+                    if (!isReassembling)
+                    {
+                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable piece from [{remoteUserId}] that no first piece started. {MalformedPacketsQuietedText}");
+
+                        return false;
+                    }
+
+                    /* A payload already found malformed is skipped up to its last piece, so its tail is not taken for the start of the next. */
+                    if (reassembly.Array is null)
+                    {
+                        if (isLastPiece)
+                            _reassembliesByRemoteUserHandle.Remove(remoteUserHandle);
+
+                        return false;
+                    }
+
+                    int reassembledLength = reassembly.Length + pieceLength;
+
+                    /* Pieces that overrun the declared length, or a last piece that falls short of it, mean the stream is broken. */
+                    if (reassembledLength > reassembly.PayloadLength || (isLastPiece && reassembledLength != reassembly.PayloadLength))
+                    {
+                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable payload from [{remoteUserId}] whose pieces do not add up to the [{reassembly.PayloadLength}] bytes it declared. {MalformedPacketsQuietedText}");
+
+                        ReleasePeer(remoteUserId);
+
+                        if (!isLastPiece)
+                            _reassembliesByRemoteUserHandle[remoteUserHandle] = default;
+
+                        return false;
+                    }
+
+                    Buffer.BlockCopy(packetBuffer, ReliableHeaderLength, reassembly.Array, reassembly.Length, pieceLength);
+
+                    if (!isLastPiece)
+                    {
+                        _reassembliesByRemoteUserHandle[remoteUserHandle] = new(reassembly.Array, reassembledLength, reassembly.PayloadLength);
+
+                        return false;
+                    }
+
+                    /* The array now belongs to the packet, which the engine returns to the pool. */
+                    _reassembliesByRemoteUserHandle.Remove(remoteUserHandle);
+                    payload = new(reassembly.Array, 0, reassembledLength);
+
+                    return true;
+                }
+                default:
+                    if (_malformedRemoteUserHandles.Add(remoteUserHandle))
+                        Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{remoteUserId}] with the unknown header [{header}]. {MalformedPacketsQuietedText}");
+
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Writes the next packet of a reliable payload, its header and its piece, into <paramref name="packetBuffer"/>.
+        /// </summary>
+        /// <param name="packetBuffer">The array to write the packet into, as long as the maximum transmission unit.</param>
+        /// <param name="payload">The whole payload.</param>
+        /// <param name="sentLength">How many bytes of <paramref name="payload"/> earlier packets carried.</param>
+        /// <param name="pieceLength">How many bytes of <paramref name="payload"/> this packet carries.</param>
+        /// <returns>The length of the packet, header included.</returns>
+        /// <remarks>A payload that fits one packet goes out whole; a longer one is split, and only its first piece carries the payload's length.</remarks>
+        internal static int WriteReliablePiece(byte[] packetBuffer, ArraySegment<byte> payload, int sentLength, out int pieceLength)
+        {
+            bool isFirstPiece = sentLength == 0;
+            bool isWhole = isFirstPiece && payload.Count <= packetBuffer.Length - ReliableHeaderLength;
+            int headerLength = isFirstPiece && !isWhole ? ReliableHeaderLength + PayloadLengthLength : ReliableHeaderLength;
+
+            pieceLength = Math.Min(packetBuffer.Length - headerLength, payload.Count - sentLength);
+
+            if (isWhole)
+            {
+                packetBuffer[0] = WholeReliableHeader;
+            }
+            else if (isFirstPiece)
+            {
+                packetBuffer[0] = FirstPieceReliableHeader;
+                BinaryPrimitives.WriteInt32LittleEndian(packetBuffer.AsSpan(ReliableHeaderLength, PayloadLengthLength), payload.Count);
+            }
+            else
+            {
+                packetBuffer[0] = sentLength + pieceLength == payload.Count ? LastPieceReliableHeader : PieceReliableHeader;
+            }
+
+            /* Skipped when empty, since an empty payload may have no array at all. */
+            if (pieceLength > 0)
+                Buffer.BlockCopy(payload.Array!, payload.Offset + sentLength, packetBuffer, headerLength, pieceLength);
+
+            return headerLength + pieceLength;
+        }
+
+        /// <summary>
         /// Applies the relay control and the packet queue sizes to a P2P settings target.
         /// </summary>
         /// <typeparam name="T0">The target type, a struct in production so no allocation is made.</typeparam>
@@ -760,110 +946,19 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
-        /// Adds a received reliable packet to its sender's payload.
+        /// Copies part of a received packet into an array the engine may keep.
         /// </summary>
-        /// <param name="packetLength">The bytes EOS wrote into <see cref="_packetBuffer"/>, header included.</param>
-        /// <param name="payload">The completed payload.</param>
-        /// <returns>True when the packet completed a payload; false when it was a piece with more to come, or was dropped.</returns>
-        private bool TryReassemble(int packetLength, out ArraySegment<byte> payload)
-        {
-            payload = default;
-
-            IntPtr remoteUserHandle = _receivedRemoteUserId!.InnerHandle;
-
-            if (packetLength < ReliableHeaderLength)
-            {
-                if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                    Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{_receivedRemoteUserId}] that has no header. {MalformedPacketsQuietedText}");
-
-                return false;
-            }
-
-            byte header = _packetBuffer[0];
-            int pieceLength = packetLength - ReliableHeaderLength;
-            bool isReassembling = _reassembliesByRemoteUserHandle.TryGetValue(remoteUserHandle, out Reassembly reassembly);
-
-            switch (header)
-            {
-                case WholeReliableHeader:
-                    if (isReassembling)
-                    {
-                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped an unfinished reliable payload from [{_receivedRemoteUserId}], which sent a whole one before its last piece. {MalformedPacketsQuietedText}");
-
-                        ReleasePeer(_receivedRemoteUserId);
-                    }
-
-                    payload = CopyOfPacketBuffer(ReliableHeaderLength, pieceLength);
-
-                    return true;
-                case PieceReliableHeader:
-                case LastPieceReliableHeader:
-                {
-                    bool isLastPiece = header is LastPieceReliableHeader;
-
-                    /* A payload already found too long is skipped up to its last piece, so its tail is not taken for the start of the next. */
-                    if (isReassembling && reassembly.Array is null)
-                    {
-                        if (isLastPiece)
-                            _reassembliesByRemoteUserHandle.Remove(remoteUserHandle);
-
-                        return false;
-                    }
-
-                    int reassembledLength = reassembly.Length + pieceLength;
-
-                    if (reassembledLength > MaximumReassembledBytes)
-                    {
-                        if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable payload from [{_receivedRemoteUserId}] longer than [{MaximumReassembledBytes}] bytes. {MalformedPacketsQuietedText}");
-
-                        ReleasePeer(_receivedRemoteUserId);
-
-                        if (!isLastPiece)
-                            _reassembliesByRemoteUserHandle[remoteUserHandle] = default;
-
-                        return false;
-                    }
-
-                    reassembly = EnsureCapacity(reassembly, reassembledLength);
-                    Buffer.BlockCopy(_packetBuffer, ReliableHeaderLength, reassembly.Array!, reassembly.Length, pieceLength);
-                    reassembly = new(reassembly.Array, reassembledLength);
-
-                    if (!isLastPiece)
-                    {
-                        _reassembliesByRemoteUserHandle[remoteUserHandle] = reassembly;
-
-                        return false;
-                    }
-
-                    /* The array now belongs to the packet, which the engine returns to the pool. */
-                    _reassembliesByRemoteUserHandle.Remove(remoteUserHandle);
-                    payload = new(reassembly.Array!, 0, reassembly.Length);
-
-                    return true;
-                }
-                default:
-                    if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                        Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{_receivedRemoteUserId}] with the unknown header [{header}]. {MalformedPacketsQuietedText}");
-
-                    return false;
-            }
-        }
-
-        /// <summary>
-        /// Copies part of <see cref="_packetBuffer"/> into an array the engine may keep.
-        /// </summary>
+        /// <param name="packetBuffer">The array EOS wrote the packet into.</param>
         /// <param name="offset">Where the copy starts.</param>
         /// <param name="length">How many bytes to copy.</param>
         /// <returns>The copy.</returns>
         /// <remarks>Rented from <see cref="TrackedArrayPool{T0}"/>, because the engine returns the array behind an incoming packet to that pool once it has read it.</remarks>
-        private ArraySegment<byte> CopyOfPacketBuffer(int offset, int length)
+        private static ArraySegment<byte> CopyOfPacketBuffer(byte[] packetBuffer, int offset, int length)
         {
             /* At least one byte, so an empty payload still owns a real pooled array for the engine to return. */
             byte[] payloadArray = TrackedArrayPool<byte>.Rent(Math.Max(1, length));
 
-            Buffer.BlockCopy(_packetBuffer, offset, payloadArray, 0, length);
+            Buffer.BlockCopy(packetBuffer, offset, payloadArray, 0, length);
 
             /* The pool may hand back a longer array than asked for, so the segment carries the length written. */
             return new(payloadArray, 0, length);
@@ -898,30 +993,6 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <param name="onRemoteConnectionClosedInfo">The connection.</param>
         private void OnConnectionClosed(ref OnRemoteConnectionClosedInfo onRemoteConnectionClosedInfo) => _peerEvents.Enqueue(new(PeerEventKind.ConnectionClosed, onRemoteConnectionClosedInfo.RemoteUserId, onRemoteConnectionClosedInfo.SocketId?.SocketName, onRemoteConnectionClosedInfo.Reason, NetworkConnectionType.NoConnection));
-
-        /// <summary>
-        /// Gets a reassembly whose array holds at least <paramref name="length"/> bytes, keeping what it already holds.
-        /// </summary>
-        /// <param name="reassembly">The reassembly to grow, or the default value to start one.</param>
-        /// <param name="length">The bytes it must hold.</param>
-        /// <returns>The reassembly, with a larger array when the old one was too short.</returns>
-        /// <remarks>Grows by doubling, so a payload of many pieces is copied a logarithmic number of times rather than once per piece.</remarks>
-        private static Reassembly EnsureCapacity(Reassembly reassembly, int length)
-        {
-            if (reassembly.Array is not null && reassembly.Array.Length >= length)
-                return reassembly;
-
-            int capacity = Math.Max(length, (reassembly.Array?.Length ?? 0) * 2);
-            byte[] array = TrackedArrayPool<byte>.Rent(capacity);
-
-            if (reassembly.Array is not null)
-            {
-                Buffer.BlockCopy(reassembly.Array, 0, array, 0, reassembly.Length);
-                TrackedArrayPool<byte>.Return(reassembly.Array, clearArray: false);
-            }
-
-            return new(array, reassembly.Length);
-        }
 
         /// <summary>
         /// One connection notification EOS raised, awaiting the receive pass.
@@ -1009,19 +1080,26 @@ namespace Nucleus.Integrations.EOS
             internal readonly byte[]? Array;
 
             /// <summary>
-            /// How many bytes of <see cref="Array"/> hold the payload.
+            /// How many bytes of the payload <see cref="Array"/> holds so far.
             /// </summary>
             internal readonly int Length;
 
             /// <summary>
+            /// The payload's whole length, as its first piece declared it.
+            /// </summary>
+            internal readonly int PayloadLength;
+
+            /// <summary>
             /// Creates a new instance.
             /// </summary>
-            /// <param name="array">The array the pieces are copied into.</param>
-            /// <param name="length">How many bytes of <paramref name="array"/> hold the payload.</param>
-            internal Reassembly(byte[]? array, int length)
+            /// <param name="array">The array the pieces are copied into, at least <paramref name="payloadLength"/> bytes long.</param>
+            /// <param name="length">How many bytes of the payload <paramref name="array"/> holds so far.</param>
+            /// <param name="payloadLength">The payload's whole length, as its first piece declared it.</param>
+            internal Reassembly(byte[]? array, int length, int payloadLength)
             {
                 Array = array;
                 Length = length;
+                PayloadLength = payloadLength;
             }
         }
     }
