@@ -30,6 +30,15 @@ namespace Nucleus.Integrations.EOS
         public override bool IsEmulated { get; protected set; } = false;
 
         /// <summary>
+        /// True when the last connect over EOS ended because the host closed it before it opened, after any redials: the host is not there, or will not have this peer.
+        /// </summary>
+        /// <remarks>
+        /// Also true when the host closed an earlier attempt of the same connect and the connect then timed out during a redial.
+        /// False when it ended for want of an answer, or for something on this peer's side. Cleared when a connect starts.
+        /// </remarks>
+        internal bool IsLastConnectRefused { get; private set; }
+
+        /// <summary>
         /// The EOS side of this socket.
         /// </summary>
         [PoolResettableMember]
@@ -66,6 +75,57 @@ namespace Nucleus.Integrations.EOS
         private long _connectDeadlineTimestamp = UnsetConnectDeadlineTimestamp;
 
         /// <summary>
+        /// The <see cref="Stopwatch"/> timestamp at which a connect the host closed before it opened asks again on a fresh socket.
+        /// <see cref="UnsetConnectDeadlineTimestamp"/> means no redial is due.
+        /// </summary>
+        /// <remarks>
+        /// A host still holding this user's previous session closes it and refuses the request, so EOS forgets the user; the request made again a moment later is accepted as a first join.
+        /// The delay gives both sides' EOS a Tick to drop the old peer connection.
+        /// </remarks>
+        [PoolResettableMember]
+        private long _redialTimestamp = UnsetConnectDeadlineTimestamp;
+
+        /// <summary>
+        /// The <see cref="Stopwatch"/> timestamp at which a connect the host has not answered asks again on a fresh socket.
+        /// <see cref="UnsetConnectDeadlineTimestamp"/> means no such redial is due.
+        /// </summary>
+        /// <remarks>
+        /// A host still holding this user's lost session, such as after this player's game was killed, closes it and refuses the request, but EOS can fail to deliver that refusal, leaving the request unanswered.
+        /// Asking again once the host has dropped the lost session is accepted as a first join, instead of waiting out the whole connect timeout.
+        /// </remarks>
+        [PoolResettableMember]
+        private long _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+
+        /// <summary>
+        /// How many times the current connect has asked again on a fresh socket.
+        /// </summary>
+        /// <remarks>Capped at <see cref="MaximumRedialCount"/>, so a host that keeps refusing is not asked again until the connect times out.</remarks>
+        [PoolResettableMember]
+        private int _redialCount;
+
+        /// <summary>
+        /// True once the host has closed an attempt of the current connect before it opened.
+        /// </summary>
+        /// <remarks>Lets a connect that then times out during a redial still be reported as refused.</remarks>
+        [PoolResettableMember]
+        private bool _isHostClosureSeen;
+
+        /// <summary>
+        /// Completes with whether the current connect over EOS reached Connected, or <see langword="null"/> while no such connect is under way.
+        /// </summary>
+        /// <remarks>Its continuations run asynchronously, so an awaiting caller never runs inside the receive pass that settled it.</remarks>
+        [PoolResettableMember]
+        private TaskCompletionSource<bool>? _connectOutcomeTaskCompletionSource;
+
+        /// <summary>
+        /// The longest the next connect may take, in milliseconds, when shorter than the configured connect timeout.
+        /// <see cref="UnsetConnectTimeoutMilliseconds"/> leaves the configured timeout alone.
+        /// </summary>
+        /// <remarks>Read and cleared when the next connect starts.</remarks>
+        [PoolResettableMember]
+        private uint _nextConnectTimeoutMilliseconds = UnsetConnectTimeoutMilliseconds;
+
+        /// <summary>
         /// True when the platform provider has become ready and the receive pass has yet to open the link.
         /// </summary>
         /// <remarks>Set by <see cref="IEosPlatformProvider.Ready"/> and consumed by the receive pass, so the link opens, and fails, on the network loop thread.</remarks>
@@ -80,10 +140,38 @@ namespace Nucleus.Integrations.EOS
         private bool _isLoopback;
 
         /// <summary>
+        /// The path the link to the host takes, or <see cref="NetworkConnectionType.NoConnection"/> while the link is not open over EOS.
+        /// </summary>
+        [PoolResettableMember]
+        private NetworkConnectionType _networkConnectionType = NetworkConnectionType.NoConnection;
+
+        /// <summary>
         /// The value of <see cref="_connectDeadlineTimestamp"/> when no deadline applies.
         /// </summary>
         /// <remarks>The largest timestamp, so the deadline check never fires and needs no branch of its own.</remarks>
         private const long UnsetConnectDeadlineTimestamp = long.MaxValue;
+
+        /// <summary>
+        /// The value of <see cref="_nextConnectTimeoutMilliseconds"/> when the next connect uses the configured timeout.
+        /// </summary>
+        internal const uint UnsetConnectTimeoutMilliseconds = 0;
+
+        /// <summary>
+        /// How long a connect the host closed before it opened waits before asking again, in milliseconds.
+        /// </summary>
+        private const long RedialDelayMilliseconds = 1000;
+
+        /// <summary>
+        /// How long a request waits for the host's answer before asking again on a fresh socket, in milliseconds.
+        /// </summary>
+        /// <remarks>Longer than a slow first join's signalling, which took about 10 seconds in one run, so a normal join is rarely asked twice; one that is still joins, through the host's refusal and a second redial.</remarks>
+        private const long NoAnswerRedialDelayMilliseconds = 12000;
+
+        /// <summary>
+        /// The most times one connect asks again on a fresh socket.
+        /// </summary>
+        /// <remarks>Two, so a request asked again for want of an answer can still be asked once more after the host refuses it for replacing the first.</remarks>
+        private const int MaximumRedialCount = 2;
 
         /// <inheritdoc/>
         public override void Initialize(Transport transport)
@@ -154,12 +242,40 @@ namespace Nucleus.Integrations.EOS
         internal void EnqueueLoopbackPacket(IncomingPacket incomingPacket) => IncomingPackets.Enqueue(incomingPacket);
 
         /// <summary>
+        /// Gets a task that completes with whether the current connect reached Connected.
+        /// </summary>
+        /// <returns>The current connect's outcome, or a completed task saying whether this socket is Connected when no connect over EOS is under way.</returns>
+        internal Task<bool> GetConnectOutcomeTask() => _connectOutcomeTaskCompletionSource?.Task ?? Task.FromResult(State is LocalConnectionState.Connected);
+
+        /// <summary>
+        /// Shortens the next connect's timeout.
+        /// </summary>
+        /// <param name="timeoutMilliseconds">The longest the next connect may take, used only when shorter than the configured timeout; <see cref="UnsetConnectTimeoutMilliseconds"/> leaves it alone.</param>
+        internal void SetNextConnectTimeout(uint timeoutMilliseconds) => _nextConnectTimeoutMilliseconds = timeoutMilliseconds;
+
+        /// <summary>
+        /// Gets the path the link to the host takes.
+        /// </summary>
+        /// <param name="networkConnectionType">The path the link takes, or <see cref="NetworkConnectionType.NoConnection"/> when this returns false.</param>
+        /// <returns><see langword="false"/> while this client is paired in process with its own server, or while no link to the host is open over EOS.</returns>
+        internal bool TryGetNetworkConnectionType(out NetworkConnectionType networkConnectionType)
+        {
+            networkConnectionType = _networkConnectionType;
+
+            return !_isLoopback && _networkConnectionType is not NetworkConnectionType.NoConnection;
+        }
+
+        /// <summary>
         /// Starts connecting to the host, returning at once with this socket Connecting.
         /// </summary>
         /// <returns>The result of the state change.</returns>
         /// <remarks>The connect timeout starts here, so it also bounds the wait for the platform provider to become ready.</remarks>
         protected override Task<ConnectionStateChangeResult> ConnectAsync()
         {
+            uint nextConnectTimeoutMilliseconds = _nextConnectTimeoutMilliseconds;
+            _nextConnectTimeoutMilliseconds = UnsetConnectTimeoutMilliseconds;
+            IsLastConnectRefused = false;
+
             if (State is not LocalConnectionState.Disconnected)
                 return GetResultTask(ConnectionStateChangeResult.AlreadyInState);
 
@@ -199,7 +315,8 @@ namespace Nucleus.Integrations.EOS
             _platformProvider = eosTransport.PlatformProvider;
             _hostUserId = eosTransport.HostUserId;
             _authorityStandIn = eosTransport.ServerSocket.Connection;
-            _connectDeadlineTimestamp = GetConnectDeadlineTimestamp(eosTransport.Configuration);
+            _connectDeadlineTimestamp = GetConnectDeadlineTimestamp(eosTransport.Configuration, nextConnectTimeoutMilliseconds);
+            _connectOutcomeTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             if (TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Connecting, Connection) is not ConnectionStateChangeResult.Success)
             {
@@ -300,6 +417,10 @@ namespace Nucleus.Integrations.EOS
                             break;
 
                         _connectDeadlineTimestamp = UnsetConnectDeadlineTimestamp;
+                        _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+                        _networkConnectionType = peerEvent.NetworkConnectionType;
+
+                        Logger<EosClientSocket>.LogInformation($"The EOS connection to the host opened over a [{_networkConnectionType}] path.");
 
                         /* One step from Connecting: the state walk assumes it starts Disconnected, so it would pass through Disconnecting and Disconnected first. */
                         if (TransportManager.ChangeLocalConnectionState(Invoker.Client, LocalConnectionState.Connected, Connection) is not ConnectionStateChangeResult.Success)
@@ -309,9 +430,19 @@ namespace Nucleus.Integrations.EOS
                             return;
                         }
 
+                        SettleConnectOutcome(isConnected: true);
+
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionReestablished:
-                        Logger<EosClientSocket>.LogInformation("The EOS connection to the host was restored.");
+                        if (_networkConnectionType is not NetworkConnectionType.NoConnection && _networkConnectionType != peerEvent.NetworkConnectionType)
+                            Logger<EosClientSocket>.LogInformation($"The EOS connection to the host was restored and moved from [{_networkConnectionType}] to [{peerEvent.NetworkConnectionType}].");
+                        else
+                            Logger<EosClientSocket>.LogInformation("The EOS connection to the host was restored.");
+
+                        /* Only a Connected link records a path, since a restore while Connecting is not a link this socket has reported yet. */
+                        if (State is LocalConnectionState.Connected)
+                            _networkConnectionType = peerEvent.NetworkConnectionType;
+
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionInterrupted:
                         Logger<EosClientSocket>.LogWarning("The EOS connection to the host was interrupted; EOS is trying to restore it.");
@@ -340,15 +471,53 @@ namespace Nucleus.Integrations.EOS
 
             if (isHostConnectionClosed)
             {
-                DropLink(hostConnectionClosedReason);
+                if (State is LocalConnectionState.Connecting && _redialCount < MaximumRedialCount)
+                {
+                    Logger<EosClientSocket>.LogInformation($"The host closed the connection before it opened: [{hostConnectionClosedReason}]. Asking again on a fresh socket.");
+                    _isHostClosureSeen = true;
+                    ScheduleRedial();
+                }
+                else
+                {
+                    if (State is LocalConnectionState.Connecting)
+                        IsLastConnectRefused = true;
+
+                    DropLink(hostConnectionClosedReason);
+                }
 
                 return;
             }
 
+            long timestamp = Stopwatch.GetTimestamp();
+
+            /* Like the deadline below, an unanswered request is the absence of an edge, which no callback reports. */
+            if (timestamp >= _noAnswerRedialTimestamp)
+            {
+                Logger<EosClientSocket>.LogInformation($"The host has not answered in [{NoAnswerRedialDelayMilliseconds / 1000}] seconds. Asking again on a fresh socket.");
+                ScheduleRedial();
+            }
+
+            if (timestamp >= _redialTimestamp)
+            {
+                _redialTimestamp = UnsetConnectDeadlineTimestamp;
+
+                if (!TryOpenLink())
+                {
+                    FailConnect();
+
+                    return;
+                }
+            }
+
             /* A timeout is the absence of an edge, so no callback can report it. This pass already runs every frame while the socket is Connecting, so one comparison here costs nothing.
              * Once Connected the deadline is unset and this never fires; EOS then times the link out itself and reports it closed. */
-            if (Stopwatch.GetTimestamp() >= _connectDeadlineTimestamp)
+            if (timestamp >= _connectDeadlineTimestamp)
+            {
+                if (State is LocalConnectionState.Connecting && _isHostClosureSeen)
+                    IsLastConnectRefused = true;
+
                 DropLink(ConnectionClosedReason.TimedOut);
+            }
         }
 
         /// <summary>
@@ -374,10 +543,20 @@ namespace Nucleus.Integrations.EOS
                 return false;
             }
 
-            if (!_p2pSocket.TryOpen(platformInterface, localUserId, ((EosTransport)Transport).Settings, isListeningForConnectionRequests: false))
+            EosTransport eosTransport = (EosTransport)Transport;
+
+            if (!_p2pSocket.TryOpen(platformInterface, localUserId, eosTransport.Settings, isListeningForConnectionRequests: false))
                 return false;
 
-            return _p2pSocket.TryAcceptConnection(_hostUserId!);
+            eosTransport.QueryNatTypeIfUnknown();
+
+            if (!_p2pSocket.TryConnect(_hostUserId!))
+                return false;
+
+            if (_redialCount < MaximumRedialCount)
+                _noAnswerRedialTimestamp = Stopwatch.GetTimestamp() + NoAnswerRedialDelayMilliseconds * Stopwatch.Frequency / 1000;
+
+            return true;
         }
 
         /// <summary>
@@ -449,6 +628,18 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
+        /// Closes the EOS side of a connect the host refused or has not answered, and schedules the request again on a fresh socket.
+        /// </summary>
+        /// <remarks>The connect stays Connecting, so its deadline still bounds the redial; nothing is reported to the game unless the connect times out.</remarks>
+        private void ScheduleRedial()
+        {
+            _redialCount++;
+            _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+            _p2pSocket.Close();
+            _redialTimestamp = Stopwatch.GetTimestamp() + RedialDelayMilliseconds * Stopwatch.Frequency / 1000;
+        }
+
+        /// <summary>
         /// Closes the link and returns this socket straight to Disconnected.
         /// </summary>
         private void FailConnect()
@@ -477,7 +668,28 @@ namespace Nucleus.Integrations.EOS
             _hostUserId = null;
             _authorityStandIn = null;
             _connectDeadlineTimestamp = UnsetConnectDeadlineTimestamp;
+            _redialTimestamp = UnsetConnectDeadlineTimestamp;
+            _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+            _redialCount = 0;
+            _isHostClosureSeen = false;
+            _nextConnectTimeoutMilliseconds = UnsetConnectTimeoutMilliseconds;
             _isPlatformProviderReadyPending = false;
+            _networkConnectionType = NetworkConnectionType.NoConnection;
+
+            SettleConnectOutcome(isConnected: false);
+        }
+
+        /// <summary>
+        /// Completes the current connect's outcome, if one is waiting, and forgets it.
+        /// </summary>
+        /// <param name="isConnected">True when the connect reached Connected.</param>
+        /// <remarks>Forgotten before it completes, so nothing an awaiting caller does can see it again.</remarks>
+        private void SettleConnectOutcome(bool isConnected)
+        {
+            TaskCompletionSource<bool>? connectOutcomeTaskCompletionSource = _connectOutcomeTaskCompletionSource;
+            _connectOutcomeTaskCompletionSource = null;
+
+            connectOutcomeTaskCompletionSource?.TrySetResult(isConnected);
         }
 
         /// <summary>
@@ -490,16 +702,19 @@ namespace Nucleus.Integrations.EOS
         /// Gets the <see cref="Stopwatch"/> timestamp at which a connect starting now gives up.
         /// </summary>
         /// <param name="configuration">The transport's configuration.</param>
-        /// <returns>The deadline, or <see cref="UnsetConnectDeadlineTimestamp"/> when both timeouts are unset.</returns>
+        /// <param name="timeoutMilliseconds">A shorter limit for this connect, or <see cref="UnsetConnectTimeoutMilliseconds"/> for none.</param>
+        /// <returns>The earlier of the two deadlines, or <see cref="UnsetConnectDeadlineTimestamp"/> when every timeout is unset.</returns>
         /// <remarks>An unset Configuration.ConnectingTimeoutSeconds falls back to Configuration.ConnectedTimeoutSeconds, as Nucleus documents.</remarks>
-        private static long GetConnectDeadlineTimestamp(Configuration configuration)
+        private static long GetConnectDeadlineTimestamp(Configuration configuration, uint timeoutMilliseconds)
         {
             ushort timeoutSeconds = configuration.ConnectingTimeoutSeconds is Transport.UnsetTimeout ? configuration.ConnectedTimeoutSeconds : configuration.ConnectingTimeoutSeconds;
+            long timestamp = Stopwatch.GetTimestamp();
+            long deadlineTimestamp = timeoutSeconds is Transport.UnsetTimeout ? UnsetConnectDeadlineTimestamp : timestamp + timeoutSeconds * Stopwatch.Frequency;
 
-            if (timeoutSeconds is Transport.UnsetTimeout)
-                return UnsetConnectDeadlineTimestamp;
+            if (timeoutMilliseconds is UnsetConnectTimeoutMilliseconds)
+                return deadlineTimestamp;
 
-            return Stopwatch.GetTimestamp() + timeoutSeconds * Stopwatch.Frequency;
+            return Math.Min(deadlineTimestamp, timestamp + timeoutMilliseconds * Stopwatch.Frequency / 1000);
         }
 
         /// <inheritdoc/>
@@ -510,6 +725,7 @@ namespace Nucleus.Integrations.EOS
             ClearCollection(IncomingPackets);
 
             _isLoopback = false;
+            IsLastConnectRefused = false;
 
             base.OnReturn();
         }

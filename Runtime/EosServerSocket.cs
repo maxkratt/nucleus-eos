@@ -65,6 +65,13 @@ namespace Nucleus.Integrations.EOS
         private readonly Dictionary<uint, ProductUserId> _remoteUserIdsByIdBySocket = new();
 
         /// <summary>
+        /// The path each connected peer's EOS connection takes, keyed like <see cref="_connectionsByRemoteUserId"/>.
+        /// </summary>
+        /// <remarks>Set when a peer's connection opens or is restored, and removed in step with <see cref="_connectionsByRemoteUserId"/>. The host's own client never crosses EOS and has no entry.</remarks>
+        [PoolResettableMember]
+        private readonly Dictionary<ProductUserId, NetworkConnectionType> _networkConnectionTypesByRemoteUserId = new();
+
+        /// <summary>
         /// The peers whose connection request this server accepted and whose connection has not opened yet.
         /// </summary>
         /// <remarks>Counted against ServerConfiguration.MaximumConnections, so accepted requests cannot overfill the server.</remarks>
@@ -206,6 +213,22 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
+        /// Gets the path a connected peer's EOS connection takes.
+        /// </summary>
+        /// <param name="connection">The Connection of a remote client of this server.</param>
+        /// <param name="networkConnectionType">The path the connection takes, or <see cref="NetworkConnectionType.NoConnection"/> when this returns false.</param>
+        /// <returns><see langword="false"/> for the host's own client, which never crosses EOS, and for a Connection this server holds no established link for.</returns>
+        internal bool TryGetNetworkConnectionType(Connection connection, out NetworkConnectionType networkConnectionType)
+        {
+            if (connection is not null && !ReferenceEquals(connection, _loopbackConnection) && _remoteUserIdsByIdBySocket.TryGetValue(connection.IdBySocket, out ProductUserId remoteUserId))
+                return _networkConnectionTypesByRemoteUserId.TryGetValue(remoteUserId, out networkConnectionType);
+
+            networkConnectionType = NetworkConnectionType.NoConnection;
+
+            return false;
+        }
+
+        /// <summary>
         /// Rents a fresh Connection for this socket unless the server is running.
         /// </summary>
         /// <remarks>A pure client attributes inbound packets to this socket's Connection, so a new client link needs it clean too; a running server keeps its own, which still describes the server.</remarks>
@@ -247,6 +270,8 @@ namespace Nucleus.Integrations.EOS
 
             if (!_p2pSocket.TryOpen(platformInterface, localUserId, eosTransport.Settings, isListeningForConnectionRequests: true))
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
+
+            eosTransport.QueryNatTypeIfUnknown();
 
             if (!TryDriveLocalStateTo(Invoker.Server, LocalConnectionState.Connected))
             {
@@ -388,16 +413,20 @@ namespace Nucleus.Integrations.EOS
             /* A handler that shuts the transport down returns this socket, whose OnReturn empties every queue and closes the EOS side, so each loop below simply ends. */
             while (_p2pSocket.TryDequeuePeerEvent(out EosP2PSocket.PeerEvent peerEvent))
             {
+                /* Notifications from a socket that is not the peer's current session, such as the link a previous session left behind or another feature's socket, are not this transport's. */
+                if (peerEvent.Kind is not EosP2PSocket.PeerEventKind.ConnectionRequested && !IsCurrentSessionEvent(peerEvent))
+                    continue;
+
                 switch (peerEvent.Kind)
                 {
                     case EosP2PSocket.PeerEventKind.ConnectionRequested:
-                        HandleConnectionRequest(peerEvent.RemoteUserId);
+                        HandleConnectionRequest(peerEvent.RemoteUserId, peerEvent.SocketName);
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionEstablished:
-                        NotifyConnected(peerEvent.RemoteUserId);
+                        NotifyConnected(peerEvent.RemoteUserId, peerEvent.NetworkConnectionType);
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionReestablished:
-                        Logger<EosServerSocket>.LogInformation($"The EOS connection with [{peerEvent.RemoteUserId}] was restored.");
+                        NotifyReestablished(peerEvent.RemoteUserId, peerEvent.NetworkConnectionType);
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionInterrupted:
                         Logger<EosServerSocket>.LogWarning($"The EOS connection with [{peerEvent.RemoteUserId}] was interrupted; EOS is trying to restore it.");
@@ -428,7 +457,9 @@ namespace Nucleus.Integrations.EOS
                 if (TransportManager is null)
                     break;
 
-                HandleConnectionClosed(_closedPeerEvents[i].RemoteUserId, _closedPeerEvents[i].ConnectionClosedReason);
+                /* Checked again: a request handled earlier in this pass may have made a new session the peer's current one. */
+                if (IsCurrentSessionEvent(_closedPeerEvents[i]))
+                    HandleConnectionClosed(_closedPeerEvents[i].RemoteUserId, _closedPeerEvents[i].ConnectionClosedReason);
             }
 
             _closedPeerEvents.Clear();
@@ -442,21 +473,55 @@ namespace Nucleus.Integrations.EOS
         protected override void SweepIdPools() => _idBySocketPool.Sweep();
 
         /// <summary>
-        /// Accepts a connection request, or refuses it when the server is full or <see cref="EosTransport.ConnectionRequestCheck"/> says no.
+        /// Tells whether a notification concerns the peer's current session.
+        /// </summary>
+        /// <param name="peerEvent">The notification.</param>
+        /// <returns>True when it came on the peer's current socket, or is a closure with no socket name, which only this transport's own reports can be.</returns>
+        private bool IsCurrentSessionEvent(EosP2PSocket.PeerEvent peerEvent) =>
+            (peerEvent.Kind is EosP2PSocket.PeerEventKind.ConnectionClosed && peerEvent.SocketName is null) || _p2pSocket.IsCurrentSocket(peerEvent.RemoteUserId, peerEvent.SocketName);
+
+        /// <summary>
+        /// Accepts a connection request made on a client session socket, or refuses it when the server is full or <see cref="EosTransport.ConnectionRequestCheck"/> says no.
         /// </summary>
         /// <param name="remoteUserId">The Product User ID asking to connect.</param>
-        /// <remarks>A request from a kicked peer whose connection is still held open is ignored; it can ask again once that connection has closed.</remarks>
-        private void HandleConnectionRequest(ProductUserId remoteUserId)
+        /// <param name="socketName">The socket name the request came on.</param>
+        /// <remarks>
+        /// A request on a name that is not a session of the transport's socket name belongs to something else using EOS, and is left alone.
+        /// A request from a user this server already holds, on a new session socket, means the user left and came back: the old link is closed (see <see cref="ReplacePreviousSession"/>) and the request refused, and the client asks again on a fresh socket.
+        /// EOS carries every socket with a user over one peer connection; a new socket accepted while the old peer connection was still held came up with EOS dropping each of its packets as an unknown socket mapping, while one accepted after EOS forgot the user works as a first join.
+        /// A request from a kicked peer whose connection is still held open is refused, so its client hears of it and can ask again once that connection has closed.
+        /// </remarks>
+        private void HandleConnectionRequest(ProductUserId remoteUserId, string? socketName)
         {
-            if (_connectionsByRemoteUserId.ContainsKey(remoteUserId) || _acceptedRemoteUserIds.Contains(remoteUserId) || _closeDeadlineTimestampsByKickedRemoteUserId.ContainsKey(remoteUserId))
+            if (!_p2pSocket.IsSessionSocketName(socketName))
                 return;
+
+            if (_closeDeadlineTimestampsByKickedRemoteUserId.ContainsKey(remoteUserId))
+            {
+                _p2pSocket.RefuseConnection(remoteUserId, socketName!);
+
+                return;
+            }
+
+            if (_connectionsByRemoteUserId.ContainsKey(remoteUserId) || _acceptedRemoteUserIds.Contains(remoteUserId))
+            {
+                /* The same session asking again. */
+                if (_p2pSocket.IsCurrentSocket(remoteUserId, socketName))
+                    return;
+
+                /* The new request is refused too, so EOS forgets the user entirely; the client asks again on a fresh socket and is accepted as a first join. See ReplacePreviousSession. */
+                if (ReplacePreviousSession(remoteUserId))
+                    _p2pSocket.RefuseConnection(remoteUserId, socketName!);
+
+                return;
+            }
 
             uint maximumConnections = Transport.ServerConfiguration.MaximumConnections;
 
             if (maximumConnections is not ServerConfiguration.UnsetMaximumConnections && (uint)(_connectionsByRemoteUserId.Count + _acceptedRemoteUserIds.Count + (_loopbackConnection is null ? 0 : 1)) >= maximumConnections)
             {
                 Logger<EosServerSocket>.LogInformation($"Refused a connection request from [{remoteUserId}] because the server already holds [{maximumConnections}] connections.");
-                _p2pSocket.CloseConnection(remoteUserId);
+                _p2pSocket.RefuseConnection(remoteUserId, socketName!);
 
                 return;
             }
@@ -464,34 +529,79 @@ namespace Nucleus.Integrations.EOS
             if (((EosTransport)Transport).ConnectionRequestCheck is { } connectionRequestCheck && !connectionRequestCheck(remoteUserId))
             {
                 Logger<EosServerSocket>.LogInformation($"Refused a connection request from [{remoteUserId}] because [{nameof(EosTransport)}.{nameof(EosTransport.ConnectionRequestCheck)}] declined it.");
-                _p2pSocket.CloseConnection(remoteUserId);
+                _p2pSocket.RefuseConnection(remoteUserId, socketName!);
 
                 return;
             }
 
-            if (_p2pSocket.TryAcceptConnection(remoteUserId))
+            if (_p2pSocket.TryAcceptConnection(remoteUserId, socketName!))
                 _acceptedRemoteUserIds.Add(remoteUserId);
+        }
+
+        /// <summary>
+        /// Closes the link a user's previous session left behind and reports that session gone, so its next session can be accepted.
+        /// </summary>
+        /// <param name="remoteUserId">The Product User ID of the user.</param>
+        /// <returns><see langword="true"/> when the request can go on to be accepted; false when a handler shut the transport down or stopped the server.</returns>
+        /// <remarks>
+        /// A client that quits, even cleanly, reaches the host as an interruption that EOS holds for 30 seconds, so a player who comes straight back finds the host still holding the old session.
+        /// The previous session is reported as closed by the peer.
+        /// EOS's own report of the old link closing comes from a socket that is no longer the user's current one, so the receive pass ignores it.
+        /// </remarks>
+        private bool ReplacePreviousSession(ProductUserId remoteUserId)
+        {
+            Logger<EosServerSocket>.LogInformation($"The peer [{remoteUserId}] asked to connect from a new session, so it left and came back. Closing its previous session.");
+
+            _p2pSocket.CloseConnection(remoteUserId);
+            _p2pSocket.ReleaseClosedPeer(remoteUserId);
+
+            if (_acceptedRemoteUserIds.Remove(remoteUserId))
+            {
+                ((EosTransport)Transport).NotifyPeerConnectionClosed(connection: null, remoteUserId, ConnectionClosedReason.ClosedByPeer);
+            }
+            else if (_connectionsByRemoteUserId.TryGetValue(remoteUserId, out Connection connection))
+            {
+                ((EosTransport)Transport).NotifyPeerConnectionClosed(connection, remoteUserId, ConnectionClosedReason.ClosedByPeer);
+
+                /* As in HandleConnectionClosed: a handler may have shut the transport down or released the peer itself. */
+                if (TransportManager is not null && _connectionsByRemoteUserId.TryGetValue(remoteUserId, out Connection currentConnection) && currentConnection == connection)
+                    NotifyDisconnected(connection, remoteUserId);
+            }
+
+            /* A handler may have returned this socket, or stopped the server. */
+            return TransportManager is not null && State is LocalConnectionState.Connected;
         }
 
         /// <summary>
         /// Registers a peer whose accepted connection has opened.
         /// </summary>
         /// <param name="remoteUserId">The Product User ID of the peer.</param>
-        /// <remarks>
-        /// A connection this server never accepted is ignored, not closed: on a peer that is also a client of another host on the same socket name, it is that client's link.
-        /// The peer is mapped before it is registered, so the engine's connect handlers can already send to it.
-        /// </remarks>
-        private void NotifyConnected(ProductUserId remoteUserId)
+        /// <param name="networkConnectionType">The path the connection takes.</param>
+        private void NotifyConnected(ProductUserId remoteUserId, NetworkConnectionType networkConnectionType)
         {
             if (!_acceptedRemoteUserIds.Remove(remoteUserId))
                 return;
 
+            Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] opened over a [{networkConnectionType}] path.");
+
+            TryRegisterConnection(remoteUserId, networkConnectionType);
+        }
+
+        /// <summary>
+        /// Gives a peer whose EOS link is open a new Connection and registers it with the engine.
+        /// </summary>
+        /// <param name="remoteUserId">The Product User ID of the peer, an object the maps may keep.</param>
+        /// <param name="networkConnectionType">The path the link takes.</param>
+        /// <returns><see langword="true"/> when the engine registered the peer; false after logging why and closing its EOS link.</returns>
+        /// <remarks>The peer is mapped before it is registered, so the engine's connect handlers can already send to it.</remarks>
+        private bool TryRegisterConnection(ProductUserId remoteUserId, NetworkConnectionType networkConnectionType)
+        {
             if (!_idBySocketPool.EnsureRent(out uint idBySocket))
             {
                 Logger<EosServerSocket>.LogError($"No id could be rented for [{remoteUserId}]. Closing its connection.");
                 _p2pSocket.CloseConnection(remoteUserId);
 
-                return;
+                return false;
             }
 
             Connection connection = ResettableObjectPool<Connection>.Rent();
@@ -499,20 +609,43 @@ namespace Nucleus.Integrations.EOS
 
             _connectionsByRemoteUserId[remoteUserId] = connection;
             _remoteUserIdsByIdBySocket[idBySocket] = remoteUserId;
+            _networkConnectionTypesByRemoteUserId[remoteUserId] = networkConnectionType;
 
             ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(idBySocket, connection);
 
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
-                return;
+                return true;
 
             Logger<EosServerSocket>.LogError($"The connected peer [{remoteUserId}] could not be registered: [{connectionStateChangeResult}].");
 
             _connectionsByRemoteUserId.Remove(remoteUserId);
             _remoteUserIdsByIdBySocket.Remove(idBySocket);
+            _networkConnectionTypesByRemoteUserId.Remove(remoteUserId);
             _idBySocketPool.ReturnUnsafe(idBySocket);
             ResettableObjectPool<Connection>.Return(connection);
 
             _p2pSocket.CloseConnection(remoteUserId);
+
+            return false;
+        }
+
+        /// <summary>
+        /// Logs a connection EOS restored, and records the path it now takes.
+        /// </summary>
+        /// <param name="remoteUserId">The Product User ID of the peer.</param>
+        /// <param name="networkConnectionType">The path the restored connection takes.</param>
+        /// <remarks>A connection this server holds no entry for is ignored, as <see cref="NotifyConnected"/> ignores it.</remarks>
+        private void NotifyReestablished(ProductUserId remoteUserId, NetworkConnectionType networkConnectionType)
+        {
+            if (!_connectionsByRemoteUserId.ContainsKey(remoteUserId))
+                return;
+
+            if (_networkConnectionTypesByRemoteUserId.TryGetValue(remoteUserId, out NetworkConnectionType previousNetworkConnectionType) && previousNetworkConnectionType != networkConnectionType)
+                Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] was restored and moved from [{previousNetworkConnectionType}] to [{networkConnectionType}].");
+            else
+                Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] was restored.");
+
+            _networkConnectionTypesByRemoteUserId[remoteUserId] = networkConnectionType;
         }
 
         /// <summary>
@@ -522,7 +655,7 @@ namespace Nucleus.Integrations.EOS
         /// <param name="connectionClosedReason">Why EOS closed the connection.</param>
         private void HandleConnectionClosed(ProductUserId remoteUserId, ConnectionClosedReason connectionClosedReason)
         {
-            _p2pSocket.ReleasePeer(remoteUserId);
+            _p2pSocket.ReleaseClosedPeer(remoteUserId);
 
             /* A kicked peer was reported gone when it was kicked. */
             if (_closeDeadlineTimestampsByKickedRemoteUserId.Remove(remoteUserId))
@@ -562,6 +695,7 @@ namespace Nucleus.Integrations.EOS
 
             _connectionsByRemoteUserId.Remove(remoteUserId);
             _remoteUserIdsByIdBySocket.Remove(idBySocket);
+            _networkConnectionTypesByRemoteUserId.Remove(remoteUserId);
             _idBySocketPool.Return(idBySocket, canCheckDelayedValues: false);
 
             SetRemoteConnectionStateAsDisconnected(connection);
@@ -608,6 +742,7 @@ namespace Nucleus.Integrations.EOS
 
             _connectionsByRemoteUserId.Clear();
             _remoteUserIdsByIdBySocket.Clear();
+            _networkConnectionTypesByRemoteUserId.Clear();
 
             foreach (Connection departingConnection in departingConnections)
             {
@@ -664,6 +799,7 @@ namespace Nucleus.Integrations.EOS
 
             _connectionsByRemoteUserId.Clear();
             _remoteUserIdsByIdBySocket.Clear();
+            _networkConnectionTypesByRemoteUserId.Clear();
             _acceptedRemoteUserIds.Clear();
             _closeDeadlineTimestampsByKickedRemoteUserId.Clear();
             _closedPeerEvents.Clear();

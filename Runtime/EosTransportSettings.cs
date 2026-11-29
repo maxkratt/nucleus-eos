@@ -12,8 +12,12 @@ namespace Nucleus.Integrations.EOS
     public struct EosTransportSettings
     {
         /// <summary>
-        /// The EOS socket name both peers must share, at most <see cref="MaximumSocketNameLength"/> characters.
+        /// The EOS socket name both peers must share: alphanumeric, at most <see cref="MaximumSocketNameLength"/> characters.
         /// </summary>
+        /// <remarks>
+        /// Each client session connects on this name followed by <see cref="SessionSuffixLength"/> random characters, and the host accepts any such name.
+        /// A fresh name per session keeps EOS from swapping a returning player's new session into the link its previous session left behind, which EOS does without telling the host.
+        /// </remarks>
         public string SocketName;
         /// <summary>
         /// Whether Epic's relay servers may or must carry the connection.
@@ -47,9 +51,13 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         public const string DefaultSocketName = "Nucleus";
         /// <summary>
-        /// The longest socket name EOS accepts, in characters.
+        /// The longest <see cref="SocketName"/>, in characters: the longest name EOS accepts, less <see cref="SessionSuffixLength"/>.
         /// </summary>
-        public const int MaximumSocketNameLength = P2PInterface.SOCKETID_SOCKETNAME_SIZE - 1;
+        public const int MaximumSocketNameLength = P2PInterface.SOCKETID_SOCKETNAME_SIZE - 1 - SessionSuffixLength;
+        /// <summary>
+        /// How many random characters a client session adds to <see cref="SocketName"/> to name its own EOS socket.
+        /// </summary>
+        public const int SessionSuffixLength = 8;
         /// <summary>
         /// The largest packet EOS sends, in bytes, which is the transport's maximum transmission unit.
         /// </summary>

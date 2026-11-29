@@ -23,10 +23,10 @@ namespace Nucleus.Integrations.EOS.Unity
         public EosTransport? EosTransport => Transport as EosTransport;
 
         /// <summary>
-        /// The EOS socket name both peers must share.
+        /// The EOS socket name both peers must share: alphanumeric, at most <see cref="EosTransportSettings.MaximumSocketNameLength"/> characters.
         /// </summary>
         [SerializeField]
-        [Tooltip("The EOS socket name the host and its players must share.")]
+        [Tooltip("The EOS socket name the host and its players must share: letters and digits, at most 24 characters.")]
         private string _socketName = EosTransportSettings.DefaultSocketName;
         /// <summary>
         /// Whether Epic's relay servers may or must carry the connection; the host and its players must agree.
@@ -40,11 +40,25 @@ namespace Nucleus.Integrations.EOS.Unity
         [SerializeField]
         [Tooltip("How many clients the server accepts.")]
         private uint _maximumConnections = DefaultMaximumConnections;
+        /// <summary>
+        /// Seconds a client waits for the host to answer its connect before giving up.
+        /// </summary>
+        /// <remarks>
+        /// Carried to Configuration.ConnectingTimeoutSeconds. Zero falls back to Configuration.ConnectedTimeoutSeconds.
+        /// The default is longer than other transports use because EOS's own messaging connection has taken several seconds to come up after login, and the host's answer waits on it.
+        /// </remarks>
+        [SerializeField]
+        [Tooltip("Seconds a client waits for the host to answer its connect before giving up. EOS can take several seconds to start signalling after login.")]
+        private ushort _connectingTimeoutSeconds = DefaultConnectingTimeoutSeconds;
 
         /// <summary>
         /// The default value of <see cref="_maximumConnections"/>.
         /// </summary>
         private const uint DefaultMaximumConnections = 16;
+        /// <summary>
+        /// The default value of <see cref="_connectingTimeoutSeconds"/>.
+        /// </summary>
+        private const ushort DefaultConnectingTimeoutSeconds = 30;
 
         /// <inheritdoc/>
         public override async Task<Transport> AddToAsync(CoreManager coreManager)
@@ -54,6 +68,7 @@ namespace Nucleus.Integrations.EOS.Unity
             eosTransport.Settings.SocketName = _socketName;
             eosTransport.Settings.RelayControl = _relayControl;
             eosTransport.SetMaximumConnections(_maximumConnections);
+            eosTransport.Configuration.ConnectingTimeoutSeconds = _connectingTimeoutSeconds;
 
             return eosTransport;
         }

@@ -69,6 +69,8 @@ namespace Nucleus.Integrations.EOS.Tests
                 PlatformProvider = neverReadyPlatformProvider,
                 HostUserId = new ProductUserId()
             };
+            /* The transport itself listens for the provider becoming ready, so only the client socket's subscription is counted. */
+            uint transportReadySubscriberCount = neverReadyPlatformProvider.ReadySubscriberCount;
             eosTransport.Configuration.ConnectingTimeoutSeconds = 1;
             eosTransport.PeerConnectionClosed += OnPeerConnectionClosed;
 
@@ -99,7 +101,7 @@ namespace Nucleus.Integrations.EOS.Tests
                 Assert.That(connectTask.IsCompleted, Is.True, "The client connect did not complete.");
                 Assert.That(connectTask.Result, Is.EqualTo(ConnectionStateChangeResult.Success));
                 Assert.That(eosTransport.ClientSocket.State, Is.EqualTo(LocalConnectionState.Connecting));
-                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(1u));
+                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(transportReadySubscriberCount + 1u));
 
                 waitStopwatch.Restart();
 
@@ -114,7 +116,7 @@ namespace Nucleus.Integrations.EOS.Tests
                 Assert.That(_peerConnectionClosedCount, Is.EqualTo(1u));
                 Assert.That(_lastConnectionClosedReason, Is.EqualTo(ConnectionClosedReason.TimedOut));
                 Assert.That(_hasLastClosedConnection, Is.True);
-                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(0u));
+                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(transportReadySubscriberCount));
             }
             finally
             {
@@ -140,6 +142,8 @@ namespace Nucleus.Integrations.EOS.Tests
                 PlatformProvider = neverReadyPlatformProvider,
                 HostUserId = new ProductUserId()
             };
+            /* The transport itself listens for the provider becoming ready, so only the client socket's subscription is counted. */
+            uint transportReadySubscriberCount = neverReadyPlatformProvider.ReadySubscriberCount;
 
             try
             {
@@ -166,11 +170,11 @@ namespace Nucleus.Integrations.EOS.Tests
                 }
 
                 Assert.That(connectTask.IsCompleted, Is.True, "The client connect did not complete.");
-                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(1u));
+                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(transportReadySubscriberCount + 1u));
 
                 neverReadyPlatformProvider.Release();
 
-                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(0u), "The client did not stop when the platform was released.");
+                Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(transportReadySubscriberCount), "The client did not stop when the platform was released.");
             }
             finally
             {

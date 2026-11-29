@@ -21,6 +21,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_socketName"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_relayControl"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_maximumConnections"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_connectingTimeoutSeconds"));
 
             serializedObject.ApplyModifiedProperties();
         }

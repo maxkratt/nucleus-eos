@@ -1,5 +1,24 @@
 # Changelog
 
+## Nucleus EOS 0.4.0
+
+- Host migration (Nucleus Pro, Nucleus 0.6.0 or later): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. A remaining player takes over and publishes its Product User ID through a Newfarm directory, and the others rejoin it. EosSessionHost carries the session for NewfarmHostMigration, ported from the Steamworks transport's.
+- EosNetworkTransport gains a Connecting Timeout field, 30 seconds by default, carried to Configuration.ConnectingTimeoutSeconds. A build's join timed out at 10 seconds because EOS's messaging connection took 6 seconds to come up after login.
+- The Host and Join sample's `-eosSendBurst` launch argument sends a burst of test payloads to the host once the launch join authenticates. A run sent 64 payloads of 64 KiB from client to host, all intact and in order.
+- Fixed: a player that left and joined again within 30 seconds was stuck at Connected for good and never authenticated. EOS reports a departure as an interruption, and swapped the returning player's new session into the old link without telling the host. Each client session now connects on its own socket name, EosTransportSettings.SocketName followed by EosTransportSettings.SessionSuffixLength random characters, and the host listens on every socket name and accepts the sessions of its own. A host still holding a returning player's lost session closes it and refuses the new request, and the client asks again on a fresh socket, when the host refuses it or has not answered in 12 seconds, at most twice per connect; a rejoin right after a crash connected in about 15 seconds. Hosts and clients must both run this version.
+- EosTransportSettings.MaximumSocketNameLength is now 24, leaving room for the session suffix. Socket names must be alphanumeric.
+- Packets are attributed to a peer by sender, not by socket name, so other EOS P2P traffic between the same users must use other channel numbers than the transport's 0 and 1.
+- The Host and Join sample's `-eosHost` launch argument hosts once the Device ID login succeeds.
+- EosTransport.TryGetPacketQueueInfo and QueryNatType no longer allocate: the transport takes the P2P interface once when the platform provider becomes ready, since the EOS C# wrapper creates a new one on every GetP2PInterface call.
+- Warnings a peer or a failing EOS could repeat per packet log once: a send refusal once per peer until EOS accepts a packet for it again, a receive failure once until a packet arrives, and a malformed reliable packet once per peer until its connection closes. A recovery, or a refused peer's closure, reports how many refusals or failures were counted.
+
+## Nucleus EOS 0.3.0
+
+- EosTransport.TryGetNetworkConnectionType reports whether a Connection's EOS link is direct or relayed. A link that moves between the two is logged.
+- EosTransport.NatType holds the local NAT type, queried once a socket opens. QueryNatType asks again, and NatTypeQueried reports the result.
+- EosTransport.TryGetPacketQueueInfo returns EOS's incoming and outgoing packet queue fill levels.
+- The Host and Join sample shows the NAT type, the queue levels and each link's path while connected.
+
 ## Nucleus EOS 0.2.0
 
 Run between two EOS users for the first time, on one PC. The shutdown, login and connection state fixes below came out of that run.
