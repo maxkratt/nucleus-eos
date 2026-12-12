@@ -2,14 +2,14 @@
 
 An Epic Online Services P2P transport for the Nucleus netcode engine. Players host and join each other by Product User ID, with NAT punch-through and Epic's relay as the fallback.
 
-Status: in testing. Two EOS users have connected on one PC; across separate networks and on mobile it has not been run yet. See Tested below.
+Status: in testing. Two EOS users have connected on one PC, and an Android phone on mobile data has joined a Windows host on another network. iOS has not been run yet. See Tested below.
 
 The core depends only on Epic's C# SDK, so PlayEveryWare's plugin is optional. `Documentation~/Setup.md` walks through the Epic Developer Portal, PlayEveryWare and the transport, and shows a provider for a game that brings its own EOS. `Documentation~/DesignNotes.md` explains the design and records the bugs that running it turned up.
 
 ## Requirements
 
 - Unity 6.5 (6000.5) or later.
-- Nucleus 0.5.0 or later, in `Assets/Nucleus`.
+- Nucleus 0.6.0 or later, in `Assets/Nucleus`.
 - The EOS C# SDK (`Epic.OnlineServices`). The transport is built against PlayEveryWare's EOS plugin 6.2.0 (`com.playeveryware.eos`).
 
 ## Install
