@@ -1,0 +1,25 @@
+{
+    "name": "Nucleus.Integrations.EOS.PlayEveryWare.Editor",
+    "rootNamespace": "Nucleus.Integrations.EOS.PlayEveryWare.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "NUCLEUS_EOS_PLAYEVERYWARE_6_2_0",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "[6.2.0]",
+            "define": "NUCLEUS_EOS_PLAYEVERYWARE_6_2_0"
+        }
+    ],
+    "noEngineReferences": false
+}

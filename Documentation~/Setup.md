@@ -67,6 +67,18 @@ Sharing the host's ID is left to the game, for example through EOS Lobbies, a fr
 
 `EOSManager` refreshes the login before it expires. Keep to one login type per run.
 
+### Building for Android
+
+PlayEveryWare's plugin 6.2.0 does not build for Android on Unity 6.6 by itself. This package corrects the plugin's Gradle files during the build, so there is nothing to set up. It does so only for plugin 6.2.0, and was run with Unity 6000.6.3f1 on an ARM64 phone.
+
+- `Assets/Plugins/Android/gradleTemplate.properties`: the plugin creates it on the first Android build, and the package corrects its `unityStreamingAssets` entry.
+- The plugin's `eos_dependencies.androidlib` module: its build file is replaced in the generated Gradle project, so edits to the copy in `Assets` have no effect. To add an Android dependency, use your own Gradle template.
+- Core library desugaring, which the EOS SDK requires: turned on in the launcher, unless your own launcher template already does.
+
+Use a Device ID, Epic account or external token login on a phone. Dev Auth's `localhost` would be the phone itself.
+
+A phone that leaves the app for more than about 30 seconds is dropped by the host with `TimedOut`, and finds its link closed when it returns, so join again from there.
+
 ### Trying it
 
 The Host and Join sample logs in, hosts and joins from an IMGUI screen. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance and press **Join**.

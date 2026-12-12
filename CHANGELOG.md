@@ -2,6 +2,7 @@
 
 ## Nucleus EOS 0.4.0
 
+- Android builds work with PlayEveryWare's plugin 6.2.0 on Unity 6.6. The plugin's Gradle files are rejected by that Unity version, so the package corrects them during the build: the streaming assets entry of gradleTemplate.properties, the plugin module's build file, and core library desugaring in the launcher. It applies to plugin 6.2.0 only.
 - Documentation~/Setup.md, a setup guide: the Epic Developer Portal, PlayEveryWare's plugin, then the transport, and an IEosPlatformProvider for a game that creates and logs in its own EOS platform.
 - Host migration (Nucleus Pro, Nucleus 0.6.0 or later): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. A remaining player takes over and publishes its Product User ID through a Newfarm directory, and the others rejoin it. EosSessionHost carries the session for NewfarmHostMigration, ported from the Steamworks transport's.
 - EosNetworkTransport gains a Connecting Timeout field, 30 seconds by default, carried to Configuration.ConnectingTimeoutSeconds. A build's join timed out at 10 seconds because EOS's messaging connection took 6 seconds to come up after login.

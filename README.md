@@ -55,9 +55,12 @@ Sharing the host's Product User ID with the players who join it is left to the g
 | What | Where | Result |
 |---|---|---|
 | Host in the Editor, join from a standalone build, allow relays | Windows, one PC, Nov 18, 2026 | Connected directly and authenticated; the host leaving reached the build as `ClosedByPeer` |
+| Join from a phone on mobile data, relays allowed and forced, 4 MiB bursts to the host | Galaxy A15 to Windows on a home network, strict NATs on both, Dec 12, 2026 | Connected, through Epic's relay when forced; every payload intact and in order |
+| The same with relays disabled or mismatched | As above | Timed out cleanly with `TimedOut`, and the next join worked |
+| A phone moving from Wi-Fi to mobile data mid-session | As above | The link recovered in about 4 seconds and the session continued |
 | Leaving play mode with a session open | Windows Editor | Shuts down cleanly; was a native crash |
 
-Not yet run: forced and disabled relays, mismatched relay settings, a reliable payload large enough to be split, a full send queue, latency and packet loss, two machines behind different NATs, Android and iOS.
+Not yet run: a phone as the host, host migration between more than two players or across networks, and iOS.
 
 ## Known limits
 
