@@ -2,9 +2,11 @@
     "name": "Nucleus.Integrations.EOS.Unity.Editor",
     "rootNamespace": "Nucleus.Integrations.EOS.Unity.Editor",
     "references": [
+        "Nucleus.Integrations.EOS",
         "Nucleus.Integrations.EOS.Unity",
         "Nucleus.Integrations.Unity",
-        "Nucleus.Integrations.Unity.Editor"
+        "Nucleus.Integrations.Unity.Editor",
+        "com.Epic.OnlineServices"
     ],
     "includePlatforms": [
         "Editor"

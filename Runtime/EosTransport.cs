@@ -1,7 +1,6 @@
 #nullable enable annotations
 using System;
 using System.Threading.Tasks;
-using CodeBoost.Logging;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using Nucleus.Connections;
@@ -110,7 +109,10 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// The Product User ID of the host a client connects to.
         /// </summary>
-        /// <remarks>Read when the client connects; unused by the server.</remarks>
+        /// <remarks>
+        /// Read when the client connects; unused by the server.
+        /// While it is <see langword="null"/>, the client parses <see cref="EosTransportSettings.HostUserIdText"/> instead.
+        /// </remarks>
         public ProductUserId? HostUserId;
 
         /// <summary>
@@ -269,7 +271,7 @@ namespace Nucleus.Integrations.EOS
             }
             catch (Exception exception)
             {
-                Logger<EosTransport>.LogError($"Shutting the transport down before the EOS platform is released threw [{exception}].");
+                EosLog.LogError<EosTransport>(Settings.LogLevel, $"Shutting the transport down before the EOS platform is released threw [{exception}].");
             }
         }
 
@@ -287,14 +289,14 @@ namespace Nucleus.Integrations.EOS
 
             if (onQueryNatTypeCompleteInfo.ResultCode is not Result.Success)
             {
-                Logger<EosTransport>.LogWarning($"EOS could not query the NAT type: [{onQueryNatTypeCompleteInfo.ResultCode}].");
+                EosLog.LogWarning<EosTransport>(Settings.LogLevel, $"EOS could not query the NAT type: [{onQueryNatTypeCompleteInfo.ResultCode}].");
 
                 return;
             }
 
             NatType = onQueryNatTypeCompleteInfo.NATType;
 
-            Logger<EosTransport>.LogInformation($"The EOS NAT type is [{NatType}].");
+            EosLog.LogInformation<EosTransport>(Settings.LogLevel, $"The EOS NAT type is [{NatType}].");
 
             try
             {
@@ -302,7 +304,7 @@ namespace Nucleus.Integrations.EOS
             }
             catch (Exception exception)
             {
-                Logger<EosTransport>.LogError($"A [{nameof(NatTypeQueried)}] handler threw [{exception}].");
+                EosLog.LogError<EosTransport>(Settings.LogLevel, $"A [{nameof(NatTypeQueried)}] handler threw [{exception}].");
             }
         }
 
@@ -321,7 +323,7 @@ namespace Nucleus.Integrations.EOS
             }
             catch (Exception exception)
             {
-                Logger<EosTransport>.LogError($"A [{nameof(PeerConnectionClosed)}] handler threw [{exception}].");
+                EosLog.LogError<EosTransport>(Settings.LogLevel, $"A [{nameof(PeerConnectionClosed)}] handler threw [{exception}].");
             }
         }
     }

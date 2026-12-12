@@ -26,7 +26,7 @@ PlayEveryWare's own [configuration guide](https://github.com/EOS-Contrib/eos_plu
 ## 3. The transport
 
 1. Install Nucleus EOS. In the Package Manager, **+ > Install package from git URL**, add `https://github.com/maxkratt/nucleus-eos.git`. With PlayEveryWare installed it compiles on its own.
-2. Add the transport component. Add an `EosNetworkTransport` beside the scene's `UnityTransportManager`. Its fields are the socket name, the relay mode, the maximum connections and the connecting timeout. The host and every player must use the same socket name and relay mode.
+2. Add the transport component. Add an `EosNetworkTransport` beside the scene's `UnityTransportManager`. Its fields are the socket name, the relay mode, the host to join, the maximum connections, the connecting timeout, the EOS packet queue caps and the log level. While playing, a host's Product User ID appears at the top of its inspector with a Copy button, above live rows for the link, the players and the packet queues. The host and every player must use the same socket name and relay mode.
 3. Log in and hand the transport a provider. Create the provider before logging in, then pick one login:
 
 ```csharp
@@ -55,6 +55,8 @@ transport.PlatformProvider = provider;
 transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
 await unityTransportManager.StartClientAsync(eosNetworkTransport);
 ```
+
+For a fixed host, such as a test against your own machine, type its ID into **Host to Join** on the component instead. A `HostUserId` set in code wins over it.
 
 Sharing the host's ID is left to the game, for example through EOS Lobbies, a friend invite or the Newfarm directory that host migration uses.
 

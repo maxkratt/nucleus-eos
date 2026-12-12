@@ -120,6 +120,12 @@ namespace Nucleus.Integrations.EOS
         private uint _receiveFailureCount;
 
         /// <summary>
+        /// The most detailed messages this socket logs, taken from the settings it was last opened with.
+        /// </summary>
+        /// <remarks>Set at the start of <see cref="TryOpen"/> and deliberately kept across <see cref="Close"/>, so the close and its leftover reports still honor it.</remarks>
+        private LoggerLevel _logLevel = LoggerLevel.Information;
+
+        /// <summary>
         /// The ProductUserId EOS writes each received packet's sender into, reused so receiving creates no object per packet.
         /// </summary>
         /// <remarks>Its handle changes with every packet, so it is only ever compared, never kept.</remarks>
@@ -186,13 +192,15 @@ namespace Nucleus.Integrations.EOS
         /// </remarks>
         internal bool TryOpen(PlatformInterface platformInterface, ProductUserId localUserId, EosTransportSettings eosTransportSettings, bool isListeningForConnectionRequests)
         {
+            _logLevel = eosTransportSettings.LogLevel;
+
             Close();
 
             string socketName = eosTransportSettings.SocketName;
 
-            if (string.IsNullOrEmpty(socketName) || socketName.Length > EosTransportSettings.MaximumSocketNameLength)
+            if (!EosTransportSettings.IsValidSocketName(socketName))
             {
-                Logger<EosP2PSocket>.LogError($"The EOS socket name [{socketName}] must hold between 1 and [{EosTransportSettings.MaximumSocketNameLength}] characters.");
+                EosLog.LogError<EosP2PSocket>(_logLevel, $"The EOS socket name [{socketName}] must hold between 1 and [{EosTransportSettings.MaximumSocketNameLength}] letters and digits.");
 
                 return false;
             }
@@ -201,7 +209,7 @@ namespace Nucleus.Integrations.EOS
 
             if (p2pInterface is null)
             {
-                Logger<EosP2PSocket>.LogError("The EOS platform returned no P2P interface.");
+                EosLog.LogError<EosP2PSocket>(_logLevel, "The EOS platform returned no P2P interface.");
 
                 return false;
             }
@@ -243,7 +251,7 @@ namespace Nucleus.Integrations.EOS
 
             if (isRequestNotificationMissing || _connectionEstablishedNotificationId is Common.INVALID_NOTIFICATIONID || _connectionInterruptedNotificationId is Common.INVALID_NOTIFICATIONID || _connectionClosedNotificationId is Common.INVALID_NOTIFICATIONID)
             {
-                Logger<EosP2PSocket>.LogError($"EOS refused a connection notification for the socket name [{socketName}].");
+                EosLog.LogError<EosP2PSocket>(_logLevel, $"EOS refused a connection notification for the socket name [{socketName}].");
                 Close();
 
                 return false;
@@ -387,7 +395,7 @@ namespace Nucleus.Integrations.EOS
                 if (result is not Result.Success)
                 {
                     if (result is not Result.NotFound && ++_receiveFailureCount == 1)
-                        Logger<EosP2PSocket>.LogWarning($"EOS could not receive a packet: [{result}]. Further failures are counted, not logged, until a packet arrives.");
+                        EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not receive a packet: [{result}]. Further failures are counted, not logged, until a packet arrives.");
 
                     remoteUserId = default!;
                     channel = default;
@@ -398,7 +406,7 @@ namespace Nucleus.Integrations.EOS
 
                 if (_receiveFailureCount > 0)
                 {
-                    Logger<EosP2PSocket>.LogInformation($"EOS received a packet again after [{_receiveFailureCount}] failed receives.");
+                    EosLog.LogInformation<EosP2PSocket>(_logLevel, $"EOS received a packet again after [{_receiveFailureCount}] failed receives.");
                     _receiveFailureCount = 0;
                 }
 
@@ -449,7 +457,7 @@ namespace Nucleus.Integrations.EOS
             _malformedRemoteUserHandles.Remove(remoteUserId.InnerHandle);
 
             if (_refusedPacketCountsByRemoteUserHandle.Remove(remoteUserId.InnerHandle, out uint refusedPacketCount))
-                Logger<EosP2PSocket>.LogInformation($"EOS refused [{refusedPacketCount}] packets for [{remoteUserId}] before its connection closed.");
+                EosLog.LogInformation<EosP2PSocket>(_logLevel, $"EOS refused [{refusedPacketCount}] packets for [{remoteUserId}] before its connection closed.");
 
             ReleasePeer(remoteUserId);
         }
@@ -487,7 +495,7 @@ namespace Nucleus.Integrations.EOS
             Result result = _p2pInterface.CloseConnection(ref closeConnectionOptions);
 
             if (result is not Result.Success)
-                Logger<EosP2PSocket>.LogWarning($"EOS could not refuse the connection request from [{remoteUserId}]: [{result}].");
+                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not refuse the connection request from [{remoteUserId}]: [{result}].");
         }
 
         /// <summary>
@@ -501,13 +509,13 @@ namespace Nucleus.Integrations.EOS
             Result result = _p2pInterface!.ClearPacketQueue(ref clearPacketQueueOptions);
 
             if (result is not Result.Success)
-                Logger<EosP2PSocket>.LogWarning($"EOS could not clear the packet queue with [{remoteUserId}]: [{result}].");
+                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not clear the packet queue with [{remoteUserId}]: [{result}].");
 
             CloseConnectionOptions closeConnectionOptions = new() { LocalUserId = _localUserId, RemoteUserId = remoteUserId, SocketId = socketId };
             result = _p2pInterface.CloseConnection(ref closeConnectionOptions);
 
             if (result is not Result.Success)
-                Logger<EosP2PSocket>.LogWarning($"EOS could not close the connection with [{remoteUserId}]: [{result}].");
+                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not close the connection with [{remoteUserId}]: [{result}].");
         }
 
         /// <summary>
@@ -550,7 +558,7 @@ namespace Nucleus.Integrations.EOS
             _closingRemoteUserHandles.Clear();
 
             foreach (uint refusedPacketCount in _refusedPacketCountsByRemoteUserHandle.Values)
-                Logger<EosP2PSocket>.LogInformation($"EOS refused [{refusedPacketCount}] packets for a peer before this socket closed.");
+                EosLog.LogInformation<EosP2PSocket>(_logLevel, $"EOS refused [{refusedPacketCount}] packets for a peer before this socket closed.");
 
             _refusedPacketCountsByRemoteUserHandle.Clear();
             _malformedRemoteUserHandles.Clear();
@@ -571,7 +579,7 @@ namespace Nucleus.Integrations.EOS
                 }
                 catch (InvalidOperationException exception)
                 {
-                    LogStaleCallbackTable(exception);
+                    LogStaleCallbackTable(_logLevel, exception);
                 }
 
                 _connectionRequestNotificationId = Common.INVALID_NOTIFICATIONID;
@@ -585,7 +593,7 @@ namespace Nucleus.Integrations.EOS
                 }
                 catch (InvalidOperationException exception)
                 {
-                    LogStaleCallbackTable(exception);
+                    LogStaleCallbackTable(_logLevel, exception);
                 }
 
                 _connectionEstablishedNotificationId = Common.INVALID_NOTIFICATIONID;
@@ -599,7 +607,7 @@ namespace Nucleus.Integrations.EOS
                 }
                 catch (InvalidOperationException exception)
                 {
-                    LogStaleCallbackTable(exception);
+                    LogStaleCallbackTable(_logLevel, exception);
                 }
 
                 _connectionInterruptedNotificationId = Common.INVALID_NOTIFICATIONID;
@@ -613,7 +621,7 @@ namespace Nucleus.Integrations.EOS
                 }
                 catch (InvalidOperationException exception)
                 {
-                    LogStaleCallbackTable(exception);
+                    LogStaleCallbackTable(_logLevel, exception);
                 }
 
                 _connectionClosedNotificationId = Common.INVALID_NOTIFICATIONID;
@@ -628,7 +636,7 @@ namespace Nucleus.Integrations.EOS
                     Result result = _p2pInterface.CloseConnections(ref closeConnectionsOptions);
 
                     if (result is not Result.Success)
-                        Logger<EosP2PSocket>.LogWarning($"EOS could not close the connections on the socket name [{socketId.SocketName}]: [{result}].");
+                        EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not close the connections on the socket name [{socketId.SocketName}]: [{result}].");
                 }
             }
 
@@ -656,7 +664,7 @@ namespace Nucleus.Integrations.EOS
             if (packetLength < ReliableHeaderLength)
             {
                 if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                    Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{remoteUserId}] that has no header. {MalformedPacketsQuietedText}");
+                    EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped a reliable packet from [{remoteUserId}] that has no header. {MalformedPacketsQuietedText}");
 
                 return false;
             }
@@ -671,7 +679,7 @@ namespace Nucleus.Integrations.EOS
                     if (isReassembling)
                     {
                         if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped an unfinished reliable payload from [{remoteUserId}], which sent a whole one before its last piece. {MalformedPacketsQuietedText}");
+                            EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped an unfinished reliable payload from [{remoteUserId}], which sent a whole one before its last piece. {MalformedPacketsQuietedText}");
 
                         ReleasePeer(remoteUserId);
                     }
@@ -684,7 +692,7 @@ namespace Nucleus.Integrations.EOS
                     if (isReassembling)
                     {
                         if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped an unfinished reliable payload from [{remoteUserId}], which started another before its last piece. {MalformedPacketsQuietedText}");
+                            EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped an unfinished reliable payload from [{remoteUserId}], which started another before its last piece. {MalformedPacketsQuietedText}");
 
                         ReleasePeer(remoteUserId);
                     }
@@ -694,7 +702,7 @@ namespace Nucleus.Integrations.EOS
                     if (firstPieceLength < 0)
                     {
                         if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{remoteUserId}] whose first piece is too short to hold the payload's length. {MalformedPacketsQuietedText}");
+                            EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped a reliable packet from [{remoteUserId}] whose first piece is too short to hold the payload's length. {MalformedPacketsQuietedText}");
 
                         return false;
                     }
@@ -705,7 +713,7 @@ namespace Nucleus.Integrations.EOS
                     if (payloadLength <= firstPieceLength || payloadLength > MaximumReassembledBytes)
                     {
                         if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable payload from [{remoteUserId}] that declares [{payloadLength}] bytes, which is not between [{firstPieceLength + 1}] and [{MaximumReassembledBytes}]. {MalformedPacketsQuietedText}");
+                            EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped a reliable payload from [{remoteUserId}] that declares [{payloadLength}] bytes, which is not between [{firstPieceLength + 1}] and [{MaximumReassembledBytes}]. {MalformedPacketsQuietedText}");
 
                         /* Its remaining pieces are skipped up to its last, so its tail is not taken for the start of the next payload. */
                         _reassembliesByRemoteUserHandle[remoteUserHandle] = default;
@@ -728,7 +736,7 @@ namespace Nucleus.Integrations.EOS
                     if (!isReassembling)
                     {
                         if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable piece from [{remoteUserId}] that no first piece started. {MalformedPacketsQuietedText}");
+                            EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped a reliable piece from [{remoteUserId}] that no first piece started. {MalformedPacketsQuietedText}");
 
                         return false;
                     }
@@ -748,7 +756,7 @@ namespace Nucleus.Integrations.EOS
                     if (reassembledLength > reassembly.PayloadLength || (isLastPiece && reassembledLength != reassembly.PayloadLength))
                     {
                         if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                            Logger<EosP2PSocket>.LogWarning($"Dropped a reliable payload from [{remoteUserId}] whose pieces do not add up to the [{reassembly.PayloadLength}] bytes it declared. {MalformedPacketsQuietedText}");
+                            EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped a reliable payload from [{remoteUserId}] whose pieces do not add up to the [{reassembly.PayloadLength}] bytes it declared. {MalformedPacketsQuietedText}");
 
                         ReleasePeer(remoteUserId);
 
@@ -775,7 +783,7 @@ namespace Nucleus.Integrations.EOS
                 }
                 default:
                     if (_malformedRemoteUserHandles.Add(remoteUserHandle))
-                        Logger<EosP2PSocket>.LogWarning($"Dropped a reliable packet from [{remoteUserId}] with the unknown header [{header}]. {MalformedPacketsQuietedText}");
+                        EosLog.LogWarning<EosP2PSocket>(_logLevel, $"Dropped a reliable packet from [{remoteUserId}] with the unknown header [{header}]. {MalformedPacketsQuietedText}");
 
                     return false;
             }
@@ -834,11 +842,11 @@ namespace Nucleus.Integrations.EOS
 
             if (result is Result.Disabled)
             {
-                Logger<EosP2PSocket>.LogWarning($"This platform does not allow the EOS relay control to change, so [{eosTransportSettings.RelayControl}] is not applied.");
+                EosLog.LogWarning<EosP2PSocket>(eosTransportSettings.LogLevel, $"This platform does not allow the EOS relay control to change, so [{eosTransportSettings.RelayControl}] is not applied.");
             }
             else if (result is not Result.Success)
             {
-                Logger<EosP2PSocket>.LogError($"EOS refused the relay control [{eosTransportSettings.RelayControl}]: [{result}].");
+                EosLog.LogError<EosP2PSocket>(eosTransportSettings.LogLevel, $"EOS refused the relay control [{eosTransportSettings.RelayControl}]: [{result}].");
 
                 return false;
             }
@@ -852,7 +860,7 @@ namespace Nucleus.Integrations.EOS
 
             if (result is not Result.Success)
             {
-                Logger<EosP2PSocket>.LogError($"EOS refused the packet queue sizes [{eosTransportSettings.IncomingPacketQueueMaximumBytes}] and [{eosTransportSettings.OutgoingPacketQueueMaximumBytes}]: [{result}].");
+                EosLog.LogError<EosP2PSocket>(eosTransportSettings.LogLevel, $"EOS refused the packet queue sizes [{eosTransportSettings.IncomingPacketQueueMaximumBytes}] and [{eosTransportSettings.OutgoingPacketQueueMaximumBytes}]: [{result}].");
 
                 return false;
             }
@@ -863,14 +871,15 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// Reports that the EOS C# wrapper failed to forget a notification EOS itself has already removed.
         /// </summary>
+        /// <param name="logLevel">The most detailed messages the transport logs.</param>
         /// <param name="exception">What the wrapper threw.</param>
         /// <remarks>
         /// The wrapper removes the native notification first, then looks its own callback up by notification id in a static table, expecting exactly one.
         /// With domain reload off that table outlives the platform while EOS restarts its ids, so an id can match a callback left from an earlier play session and the lookup throws.
         /// The notification is gone either way, and the stale entry is never called, since EOS dispatches by client data, not by id; so the close carries on.
         /// </remarks>
-        private static void LogStaleCallbackTable(InvalidOperationException exception) =>
-            Logger<EosP2PSocket>.LogWarning($"The EOS C# wrapper failed to forget a removed notification, which happens when its callback table outlives the platform with domain reload off: [{exception.Message}]. EOS removed the notification, so the close continues.");
+        private static void LogStaleCallbackTable(LoggerLevel logLevel, InvalidOperationException exception) =>
+            EosLog.LogWarning<EosP2PSocket>(logLevel, $"The EOS C# wrapper failed to forget a removed notification, which happens when its callback table outlives the platform with domain reload off: [{exception.Message}]. EOS removed the notification, so the close continues.");
 
         /// <summary>
         /// Accepts or requests a connection with a peer on a socket, making it the peer's current one.
@@ -890,7 +899,7 @@ namespace Nucleus.Integrations.EOS
                 return true;
             }
 
-            Logger<EosP2PSocket>.LogError($"EOS refused to accept a connection with [{remoteUserId}]: [{result}].");
+            EosLog.LogError<EosP2PSocket>(_logLevel, $"EOS refused to accept a connection with [{remoteUserId}]: [{result}].");
 
             return false;
         }
@@ -930,7 +939,7 @@ namespace Nucleus.Integrations.EOS
             {
                 /* The count check keeps the common case to one field read. */
                 if (_refusedPacketCountsByRemoteUserHandle.Count > 0 && _refusedPacketCountsByRemoteUserHandle.Remove(remoteUserHandle, out uint refusedPacketCount))
-                    Logger<EosP2PSocket>.LogInformation($"EOS accepted a packet for [{remoteUserId}] again after refusing [{refusedPacketCount}].");
+                    EosLog.LogInformation<EosP2PSocket>(_logLevel, $"EOS accepted a packet for [{remoteUserId}] again after refusing [{refusedPacketCount}].");
 
                 return true;
             }
@@ -940,7 +949,7 @@ namespace Nucleus.Integrations.EOS
 
             /* LimitExceeded here means the outgoing queue is full, since no packet is ever longer than the maximum transmission unit. */
             if (previousRefusedPacketCount == 0)
-                Logger<EosP2PSocket>.LogWarning($"EOS refused a packet of [{data.Count}] bytes for [{remoteUserId}]: [{result}]. Further refusals for this peer are counted, not logged, until EOS accepts one.");
+                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS refused a packet of [{data.Count}] bytes for [{remoteUserId}]: [{result}]. Further refusals for this peer are counted, not logged, until EOS accepts one.");
 
             return false;
         }

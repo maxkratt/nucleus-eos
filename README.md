@@ -24,7 +24,7 @@ With PlayEveryWare's plugin installed the package compiles on its own. Without i
 
 ## Setup
 
-Add an `EosNetworkTransport` component beside the scene's `UnityTransportManager`. It sets the socket name, the relay mode, the maximum connections and how long a client waits for the host to answer (30 seconds by default, since EOS can take several seconds after login to start signalling). The host and its players must use the same socket name and relay mode, since `NoRelays` and `ForceRelays` cannot connect to each other.
+Add an `EosNetworkTransport` component beside the scene's `UnityTransportManager`. It sets the socket name, the relay mode, the maximum connections, the EOS packet queue caps and how long a client waits for the host to answer (30 seconds by default, since EOS can take several seconds after login to start signalling). The host and its players must use the same socket name and relay mode, since `NoRelays` and `ForceRelays` cannot connect to each other.
 
 The transport never creates the EOS platform, never logs in and never ticks the platform. An `IEosPlatformProvider` hands it the platform and the logged-in Product User ID, and the platform is ticked on the thread that runs the Nucleus network loop (Unity's main thread).
 

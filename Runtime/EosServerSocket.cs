@@ -117,6 +117,12 @@ namespace Nucleus.Integrations.EOS
         private uint _loopbackIdBySocket = Connection.UnsetId;
 
         /// <summary>
+        /// The most detailed messages the transport logs, read from the transport's settings.
+        /// </summary>
+        /// <remarks>Read at each log site rather than kept, so a change to the settings applies at once; logs are cold paths.</remarks>
+        private LoggerLevel _logLevel => ((EosTransport)Transport).Settings.LogLevel;
+
+        /// <summary>
         /// How long a kicked peer's EOS connection is held open for the kick's reason to arrive, in seconds.
         /// </summary>
         /// <remarks>EOS reports neither delivery nor an acknowledgment, so this is a fixed allowance for a relayed round trip rather than a measured one.</remarks>
@@ -148,7 +154,7 @@ namespace Nucleus.Integrations.EOS
         {
             if (!_idBySocketPool.EnsureRent(out uint idBySocket))
             {
-                Logger<EosServerSocket>.LogWarning("The host's own client was refused: the server has no socket id to give it.");
+                EosLog.LogWarning<EosServerSocket>(_logLevel, "The host's own client was refused: the server has no socket id to give it.");
 
                 return false;
             }
@@ -164,7 +170,7 @@ namespace Nucleus.Integrations.EOS
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
                 return true;
 
-            Logger<EosServerSocket>.LogError($"The host's own client could not be registered: [{connectionStateChangeResult}].");
+            EosLog.LogError<EosServerSocket>(_logLevel, $"The host's own client could not be registered: [{connectionStateChangeResult}].");
 
             _loopbackConnection = null;
             _loopbackIdBySocket = Connection.UnsetId;
@@ -252,7 +258,7 @@ namespace Nucleus.Integrations.EOS
 
             if (eosTransport.PlatformProvider is not { IsReady: true, PlatformInterface: { } platformInterface, LocalUserId: { } localUserId })
             {
-                Logger<EosServerSocket>.LogError($"The [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] must be set and ready before the server starts.");
+                EosLog.LogError<EosServerSocket>(_logLevel, $"The [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] must be set and ready before the server starts.");
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
@@ -261,7 +267,7 @@ namespace Nucleus.Integrations.EOS
 
             if (clientSocket.State is not LocalConnectionState.Disconnected)
             {
-                Logger<EosServerSocket>.LogInformation("Leaving the current host before starting the server, since both would drain the same EOS receive queue.");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, "Leaving the current host before starting the server, since both would drain the same EOS receive queue.");
 
                 clientSocket.Stop();
             }
@@ -398,7 +404,7 @@ namespace Nucleus.Integrations.EOS
 
             if (isReliableStreamBroken)
             {
-                Logger<EosServerSocket>.LogError($"A reliable payload to [{remoteUserId}] failed part way. Closing its connection.");
+                EosLog.LogError<EosServerSocket>(_logLevel, $"A reliable payload to [{remoteUserId}] failed part way. Closing its connection.");
                 _p2pSocket.CloseConnectionAndReport(remoteUserId, ConnectionClosedReason.ConnectionFailed);
             }
         }
@@ -429,7 +435,7 @@ namespace Nucleus.Integrations.EOS
                         NotifyReestablished(peerEvent.RemoteUserId, peerEvent.NetworkConnectionType);
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionInterrupted:
-                        Logger<EosServerSocket>.LogWarning($"The EOS connection with [{peerEvent.RemoteUserId}] was interrupted; EOS is trying to restore it.");
+                        EosLog.LogWarning<EosServerSocket>(_logLevel, $"The EOS connection with [{peerEvent.RemoteUserId}] was interrupted; EOS is trying to restore it.");
                         break;
                     case EosP2PSocket.PeerEventKind.ConnectionClosed:
                         _closedPeerEvents.Add(peerEvent);
@@ -520,7 +526,7 @@ namespace Nucleus.Integrations.EOS
 
             if (maximumConnections is not ServerConfiguration.UnsetMaximumConnections && (uint)(_connectionsByRemoteUserId.Count + _acceptedRemoteUserIds.Count + (_loopbackConnection is null ? 0 : 1)) >= maximumConnections)
             {
-                Logger<EosServerSocket>.LogInformation($"Refused a connection request from [{remoteUserId}] because the server already holds [{maximumConnections}] connections.");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, $"Refused a connection request from [{remoteUserId}] because the server already holds [{maximumConnections}] connections.");
                 _p2pSocket.RefuseConnection(remoteUserId, socketName!);
 
                 return;
@@ -528,7 +534,7 @@ namespace Nucleus.Integrations.EOS
 
             if (((EosTransport)Transport).ConnectionRequestCheck is { } connectionRequestCheck && !connectionRequestCheck(remoteUserId))
             {
-                Logger<EosServerSocket>.LogInformation($"Refused a connection request from [{remoteUserId}] because [{nameof(EosTransport)}.{nameof(EosTransport.ConnectionRequestCheck)}] declined it.");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, $"Refused a connection request from [{remoteUserId}] because [{nameof(EosTransport)}.{nameof(EosTransport.ConnectionRequestCheck)}] declined it.");
                 _p2pSocket.RefuseConnection(remoteUserId, socketName!);
 
                 return;
@@ -550,7 +556,7 @@ namespace Nucleus.Integrations.EOS
         /// </remarks>
         private bool ReplacePreviousSession(ProductUserId remoteUserId)
         {
-            Logger<EosServerSocket>.LogInformation($"The peer [{remoteUserId}] asked to connect from a new session, so it left and came back. Closing its previous session.");
+            EosLog.LogInformation<EosServerSocket>(_logLevel, $"The peer [{remoteUserId}] asked to connect from a new session, so it left and came back. Closing its previous session.");
 
             _p2pSocket.CloseConnection(remoteUserId);
             _p2pSocket.ReleaseClosedPeer(remoteUserId);
@@ -582,7 +588,7 @@ namespace Nucleus.Integrations.EOS
             if (!_acceptedRemoteUserIds.Remove(remoteUserId))
                 return;
 
-            Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] opened over a [{networkConnectionType}] path.");
+            EosLog.LogInformation<EosServerSocket>(_logLevel, $"The EOS connection with [{remoteUserId}] opened over a [{networkConnectionType}] path.");
 
             TryRegisterConnection(remoteUserId, networkConnectionType);
         }
@@ -598,7 +604,7 @@ namespace Nucleus.Integrations.EOS
         {
             if (!_idBySocketPool.EnsureRent(out uint idBySocket))
             {
-                Logger<EosServerSocket>.LogError($"No id could be rented for [{remoteUserId}]. Closing its connection.");
+                EosLog.LogError<EosServerSocket>(_logLevel, $"No id could be rented for [{remoteUserId}]. Closing its connection.");
                 _p2pSocket.CloseConnection(remoteUserId);
 
                 return false;
@@ -616,7 +622,7 @@ namespace Nucleus.Integrations.EOS
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
                 return true;
 
-            Logger<EosServerSocket>.LogError($"The connected peer [{remoteUserId}] could not be registered: [{connectionStateChangeResult}].");
+            EosLog.LogError<EosServerSocket>(_logLevel, $"The connected peer [{remoteUserId}] could not be registered: [{connectionStateChangeResult}].");
 
             _connectionsByRemoteUserId.Remove(remoteUserId);
             _remoteUserIdsByIdBySocket.Remove(idBySocket);
@@ -641,9 +647,9 @@ namespace Nucleus.Integrations.EOS
                 return;
 
             if (_networkConnectionTypesByRemoteUserId.TryGetValue(remoteUserId, out NetworkConnectionType previousNetworkConnectionType) && previousNetworkConnectionType != networkConnectionType)
-                Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] was restored and moved from [{previousNetworkConnectionType}] to [{networkConnectionType}].");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, $"The EOS connection with [{remoteUserId}] was restored and moved from [{previousNetworkConnectionType}] to [{networkConnectionType}].");
             else
-                Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] was restored.");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, $"The EOS connection with [{remoteUserId}] was restored.");
 
             _networkConnectionTypesByRemoteUserId[remoteUserId] = networkConnectionType;
         }
@@ -663,7 +669,7 @@ namespace Nucleus.Integrations.EOS
 
             if (_acceptedRemoteUserIds.Remove(remoteUserId))
             {
-                Logger<EosServerSocket>.LogInformation($"The peer [{remoteUserId}] did not finish connecting: [{connectionClosedReason}].");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, $"The peer [{remoteUserId}] did not finish connecting: [{connectionClosedReason}].");
                 ((EosTransport)Transport).NotifyPeerConnectionClosed(connection: null, remoteUserId, connectionClosedReason);
 
                 return;
@@ -672,7 +678,7 @@ namespace Nucleus.Integrations.EOS
             if (!_connectionsByRemoteUserId.TryGetValue(remoteUserId, out Connection connection))
                 return;
 
-            Logger<EosServerSocket>.LogInformation($"The EOS connection with [{remoteUserId}] closed: [{connectionClosedReason}].");
+            EosLog.LogInformation<EosServerSocket>(_logLevel, $"The EOS connection with [{remoteUserId}] closed: [{connectionClosedReason}].");
             ((EosTransport)Transport).NotifyPeerConnectionClosed(connection, remoteUserId, connectionClosedReason);
 
             /* A handler that shut the transport down has returned this socket, and one that disconnected the peer or the server has already released it.

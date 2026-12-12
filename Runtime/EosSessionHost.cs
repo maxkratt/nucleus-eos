@@ -1,6 +1,5 @@
 #nullable enable annotations
 using System.Threading.Tasks;
-using CodeBoost.Logging;
 using Epic.OnlineServices;
 using Nucleus.Connections;
 using Nucleus.Integrations.Newfarm;
@@ -81,7 +80,7 @@ namespace Nucleus.Integrations.EOS
             // Checked before the server starts, so a peer that cannot say who it is never stands up a session nobody can reach.
             if (_eosTransport.PlatformProvider is not { IsReady: true, LocalUserId: { } })
             {
-                Logger<EosSessionHost>.LogError($"This peer cannot host the session, because [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] is not set, not ready, or not logged in.");
+                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"This peer cannot host the session, because [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] is not set, not ready, or not logged in.");
 
                 return SessionHostResult.LocalFailure;
             }
@@ -98,7 +97,7 @@ namespace Nucleus.Integrations.EOS
 
             if (hostUserId is null || !hostUserId.IsValid())
             {
-                Logger<EosSessionHost>.LogError($"[{credential}] is not a Product User ID, which is this peer's own fault rather than the host's.");
+                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"[{credential}] is not a Product User ID, which is this peer's own fault rather than the host's.");
 
                 return SessionHostResult.LocalFailure;
             }
@@ -109,7 +108,7 @@ namespace Nucleus.Integrations.EOS
             // A peer whose server started meanwhile would only pair with itself, which is not the session it was sent to.
             if (IsHostingLinkUp)
             {
-                Logger<EosSessionHost>.LogError("A join was asked for while this peer is hosting, so it was not tried.");
+                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, "A join was asked for while this peer is hosting, so it was not tried.");
 
                 return SessionHostResult.LocalFailure;
             }

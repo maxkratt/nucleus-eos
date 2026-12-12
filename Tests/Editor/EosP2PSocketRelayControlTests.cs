@@ -82,6 +82,67 @@ namespace Nucleus.Integrations.EOS.Tests
         }
 
         /// <summary>
+        /// A warning is not logged when the transport's level is <see cref="LoggerLevel.Error"/>, but the settings are still applied.
+        /// </summary>
+        [Test]
+        public void ErrorLogLevelSilencesRelayControlWarning()
+        {
+            FakeTarget fakeTarget = new() { RelayControlResult = Result.Disabled };
+            EosTransportSettings eosTransportSettings = NewSettings(RelayControl.ForceRelays);
+            eosTransportSettings.LogLevel = LoggerLevel.Error;
+
+            bool isApplied = EosP2PSocket.TryApplySettings(fakeTarget, eosTransportSettings);
+
+            Assert.IsTrue(isApplied);
+            Assert.AreEqual(1, fakeTarget.QueueSizeCallCount);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// An error is still logged when the transport's level is <see cref="LoggerLevel.Error"/>.
+        /// </summary>
+        [Test]
+        public void ErrorLogLevelStillLogsErrors()
+        {
+            FakeTarget fakeTarget = new() { RelayControlResult = Result.InvalidParameters };
+            EosTransportSettings eosTransportSettings = NewSettings(RelayControl.NoRelays);
+            eosTransportSettings.LogLevel = LoggerLevel.Error;
+            LogAssert.Expect(LogType.Error, new Regex("EOS refused the relay control"));
+
+            Assert.IsFalse(EosP2PSocket.TryApplySettings(fakeTarget, eosTransportSettings));
+        }
+
+        /// <summary>
+        /// An error is not logged when the transport's level is <see cref="LoggerLevel.Disabled"/>, but it still fails the settings.
+        /// </summary>
+        [Test]
+        public void DisabledLogLevelSilencesErrors()
+        {
+            FakeTarget fakeTarget = new() { RelayControlResult = Result.InvalidParameters };
+            EosTransportSettings eosTransportSettings = NewSettings(RelayControl.NoRelays);
+            eosTransportSettings.LogLevel = LoggerLevel.Disabled;
+
+            Assert.IsFalse(EosP2PSocket.TryApplySettings(fakeTarget, eosTransportSettings));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// A message is logged only when the transport's level is not disabled and is at least as detailed as the message.
+        /// </summary>
+        /// <param name="logLevel">The transport's level.</param>
+        /// <param name="messageLevel">The level of the message.</param>
+        /// <param name="isExpected">Whether the message is logged.</param>
+        [TestCase(LoggerLevel.Information, LoggerLevel.Information, true)]
+        [TestCase(LoggerLevel.Information, LoggerLevel.Error, true)]
+        [TestCase(LoggerLevel.Warning, LoggerLevel.Information, false)]
+        [TestCase(LoggerLevel.Warning, LoggerLevel.Warning, true)]
+        [TestCase(LoggerLevel.Error, LoggerLevel.Warning, false)]
+        [TestCase(LoggerLevel.Disabled, LoggerLevel.Error, false)]
+        [TestCase((LoggerLevel)0, LoggerLevel.Error, false)]
+        public void IsEnabledFiltersByLevel(LoggerLevel logLevel, LoggerLevel messageLevel, bool isExpected) =>
+            Assert.AreEqual(isExpected, EosLog.IsEnabled(logLevel, messageLevel));
+
+        /// <summary>
         /// Any other relay control failure is logged as an error, fails the settings and never reaches the queue sizes.
         /// </summary>
         [Test]

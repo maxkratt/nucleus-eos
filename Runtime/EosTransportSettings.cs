@@ -1,3 +1,5 @@
+#nullable enable annotations
+using CodeBoost.Logging;
 using Epic.OnlineServices.P2P;
 
 namespace Nucleus.Integrations.EOS
@@ -37,11 +39,26 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         public ulong OutgoingPacketQueueMaximumBytes;
         /// <summary>
-        /// The settings a transport starts with: the default socket name, relays allowed and unlimited queues.
+        /// The Product User ID of the host a client connects to, as text, or empty to leave the host to <see cref="EosTransport.HostUserId"/>.
+        /// </summary>
+        /// <remarks>
+        /// Parsed when the client connects and only while <see cref="EosTransport.HostUserId"/> is <see langword="null"/>, so a host set in code wins.
+        /// It is held as text because turning it into a ProductUserId calls into the native EOS library, which may not be loaded until the platform exists.
+        /// </remarks>
+        public string HostUserIdText;
+        /// <summary>
+        /// The most detailed messages the transport logs: <see cref="LoggerLevel.Information"/> logs everything, <see cref="LoggerLevel.Error"/> only errors and <see cref="LoggerLevel.Disabled"/> nothing.
+        /// </summary>
+        /// <remarks>CodeBoost's game-wide logger level still applies on top, so a message must pass both to appear.</remarks>
+        public LoggerLevel LogLevel;
+        /// <summary>
+        /// The settings a transport starts with: the default socket name, relays allowed, unlimited queues and no host.
         /// </summary>
         public static EosTransportSettings Default => new()
         {
             SocketName = DefaultSocketName,
+            HostUserIdText = string.Empty,
+            LogLevel = LoggerLevel.Information,
             RelayControl = RelayControl.AllowRelays,
             IncomingPacketQueueMaximumBytes = UnsetPacketQueueMaximumBytes,
             OutgoingPacketQueueMaximumBytes = UnsetPacketQueueMaximumBytes
@@ -66,5 +83,24 @@ namespace Nucleus.Integrations.EOS
         /// A packet queue size that removes the limit.
         /// </summary>
         public const ulong UnsetPacketQueueMaximumBytes = P2PInterface.MAX_QUEUE_SIZE_UNLIMITED;
+
+        /// <summary>
+        /// Checks whether a name can serve as <see cref="SocketName"/>.
+        /// </summary>
+        /// <param name="socketName">The name to check.</param>
+        /// <returns><see langword="true"/> when the name holds between 1 and <see cref="MaximumSocketNameLength"/> characters, each an ASCII letter or digit.</returns>
+        public static bool IsValidSocketName(string? socketName)
+        {
+            if (string.IsNullOrEmpty(socketName) || socketName.Length > MaximumSocketNameLength)
+                return false;
+
+            foreach (char character in socketName)
+            {
+                if (character is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9')))
+                    return false;
+            }
+
+            return true;
+        }
     }
 }

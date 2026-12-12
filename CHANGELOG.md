@@ -2,6 +2,11 @@
 
 ## Nucleus EOS 0.4.0
 
+- EosNetworkTransport gains a Log Level field, carried to the new EosTransportSettings.LogLevel: the most detailed messages the transport logs, from Information (everything) to Disabled. The game-wide CodeBoost level still applies on top. The PlayEveryWare platform provider's login messages are not filtered by it.
+- EosNetworkTransport's inspector shows the host's Product User ID with a Copy button while it hosts, live rows for the link path, the players' paths and the packet queues, and the fields under Connection, Session and a collapsed Advanced section. A socket name EOS would refuse is flagged.
+- EosNetworkTransport gains a Host to Join field: the host's Product User ID as text, carried to the new EosTransportSettings.HostUserIdText. A client parses it when it connects while EosTransport.HostUserId is unset, so a host set in code still wins. The inspector warns when the text is not 32 hexadecimal digits.
+- EosNetworkTransport gains incoming and outgoing packet queue limits, entered in KiB and carried to EosTransportSettings; 0 keeps a queue unlimited.
+- EosTransportSettings.IsValidSocketName checks a socket name. Opening a socket now also refuses a name with characters other than ASCII letters and digits, which EOS rejects.
 - Android builds work with PlayEveryWare's plugin 6.2.0 on Unity 6.6. The plugin's Gradle files are rejected by that Unity version, so the package corrects them during the build: the streaming assets entry of gradleTemplate.properties, the plugin module's build file, and core library desugaring in the launcher. It applies to plugin 6.2.0 only.
 - Documentation~/Setup.md, a setup guide: the Epic Developer Portal, PlayEveryWare's plugin, then the transport, and an IEosPlatformProvider for a game that creates and logs in its own EOS platform.
 - Host migration (Nucleus Pro, Nucleus 0.6.0 or later): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. A remaining player takes over and publishes its Product User ID through a Newfarm directory, and the others rejoin it. EosSessionHost carries the session for NewfarmHostMigration, ported from the Steamworks transport's.

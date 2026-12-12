@@ -1,5 +1,6 @@
 #nullable enable annotations
 using System.Threading.Tasks;
+using CodeBoost.Logging;
 using Epic.OnlineServices.P2P;
 using Nucleus.Integrations.Unity.Transports;
 using Nucleus.Managers.Core;
@@ -12,7 +13,8 @@ namespace Nucleus.Integrations.EOS.Unity
     /// An Inspector-configurable component that adds an <see cref="EOS.EosTransport"/> to the CoreManager.
     /// </summary>
     /// <remarks>
-    /// The platform provider and the host's Product User ID are not serializable, so a game sets them on <see cref="EosTransport"/> in code once the transport manager has added it, before connecting.
+    /// The platform provider is not serializable, so a game sets it on <see cref="EosTransport"/> in code once the transport manager has added it, before connecting.
+    /// The host's Product User ID can be typed here as text, or set in code as <see cref="EOS.EosTransport.HostUserId"/>.
     /// </remarks>
     [DisallowMultipleComponent]
     public class EosNetworkTransport : NetworkTransport
@@ -50,6 +52,39 @@ namespace Nucleus.Integrations.EOS.Unity
         [SerializeField]
         [Tooltip("Seconds a client waits for the host to answer its connect before giving up. EOS can take several seconds to start signalling after login.")]
         private ushort _connectingTimeoutSeconds = DefaultConnectingTimeoutSeconds;
+        /// <summary>
+        /// The most bytes EOS's incoming packet queue may hold.
+        /// <see cref="EosTransportSettings.UnsetPacketQueueMaximumBytes"/> removes the limit.
+        /// </summary>
+        /// <remarks>Carried to <see cref="EosTransportSettings.IncomingPacketQueueMaximumBytes"/>.</remarks>
+        [SerializeField]
+        [Tooltip("The most bytes EOS may hold of packets received but not yet read. 0 means unlimited.")]
+        private ulong _incomingPacketQueueMaximumBytes = EosTransportSettings.UnsetPacketQueueMaximumBytes;
+        /// <summary>
+        /// The most bytes EOS's outgoing packet queue may hold.
+        /// <see cref="EosTransportSettings.UnsetPacketQueueMaximumBytes"/> removes the limit.
+        /// </summary>
+        /// <remarks>
+        /// Carried to <see cref="EosTransportSettings.OutgoingPacketQueueMaximumBytes"/>.
+        /// A reliable send that does not fit closes that peer's connection, so a cap smaller than the largest burst the game sends drops players.
+        /// </remarks>
+        [SerializeField]
+        [Tooltip("The most bytes EOS may hold of packets waiting to be sent. 0 means unlimited. A reliable send that does not fit closes that player's connection.")]
+        private ulong _outgoingPacketQueueMaximumBytes = EosTransportSettings.UnsetPacketQueueMaximumBytes;
+        /// <summary>
+        /// The Product User ID of the host this peer's client joins, as text, or empty to set <see cref="EOS.EosTransport.HostUserId"/> in code.
+        /// </summary>
+        /// <remarks>Carried to <see cref="EosTransportSettings.HostUserIdText"/>. A host set in code wins, and a peer running its own server ignores both.</remarks>
+        [SerializeField]
+        [Tooltip("The Product User ID of the host a player joins. Leave empty to set it in code. A host ignores it.")]
+        private string _hostUserIdText = string.Empty;
+        /// <summary>
+        /// The most detailed messages the transport logs.
+        /// </summary>
+        /// <remarks>Carried to <see cref="EosTransportSettings.LogLevel"/>. The game-wide CodeBoost logging level still applies on top.</remarks>
+        [SerializeField]
+        [Tooltip("The most detailed messages this transport logs. Information logs everything, Disabled logs nothing. The game-wide log level still applies.")]
+        private LoggerLevel _logLevel = LoggerLevel.Information;
 
         /// <summary>
         /// The default value of <see cref="_maximumConnections"/>.
@@ -67,6 +102,10 @@ namespace Nucleus.Integrations.EOS.Unity
 
             eosTransport.Settings.SocketName = _socketName;
             eosTransport.Settings.RelayControl = _relayControl;
+            eosTransport.Settings.IncomingPacketQueueMaximumBytes = _incomingPacketQueueMaximumBytes;
+            eosTransport.Settings.OutgoingPacketQueueMaximumBytes = _outgoingPacketQueueMaximumBytes;
+            eosTransport.Settings.HostUserIdText = _hostUserIdText;
+            eosTransport.Settings.LogLevel = _logLevel;
             eosTransport.SetMaximumConnections(_maximumConnections);
             eosTransport.Configuration.ConnectingTimeoutSeconds = _connectingTimeoutSeconds;
 
