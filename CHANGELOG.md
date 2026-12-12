@@ -2,6 +2,7 @@
 
 ## Nucleus EOS 0.4.0
 
+- The Host and Join sample ships with the package: import it from the package's Samples tab in the Package Manager. It needs PlayEveryWare's plugin.
 - EosNetworkTransport gains a Log Level field, carried to the new EosTransportSettings.LogLevel: the most detailed messages the transport logs, from Information (everything) to Disabled. The game-wide CodeBoost level still applies on top. The PlayEveryWare platform provider's login messages are not filtered by it.
 - EosNetworkTransport's inspector shows the host's Product User ID with a Copy button while it hosts, live rows for the link path, the players' paths and the packet queues, and the fields under Connection, Session and a collapsed Advanced section. A socket name EOS would refuse is flagged.
 - EosNetworkTransport gains a Host to Join field: the host's Product User ID as text, carried to the new EosTransportSettings.HostUserIdText. A client parses it when it connects while EosTransport.HostUserId is unset, so a host set in code still wins. The inspector warns when the text is not 32 hexadecimal digits.

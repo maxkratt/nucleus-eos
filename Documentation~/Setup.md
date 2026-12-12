@@ -83,7 +83,7 @@ A phone that leaves the app for more than about 30 seconds is dropped by the hos
 
 ### Trying it
 
-The Host and Join sample logs in, hosts and joins from an IMGUI screen. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance and press **Join**.
+The Host and Join sample logs in, hosts and joins from an IMGUI screen. Import it from the Samples tab of Nucleus EOS in the Package Manager, open its `HostAndJoin` scene and add that scene to the build's scene list. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance and press **Join**.
 
 ## Without PlayEveryWare
 

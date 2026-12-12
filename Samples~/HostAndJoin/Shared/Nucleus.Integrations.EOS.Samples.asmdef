@@ -1,0 +1,14 @@
+{
+    "name": "Nucleus.Integrations.EOS.Samples",
+    "rootNamespace": "Nucleus.Integrations.EOS.Samples",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

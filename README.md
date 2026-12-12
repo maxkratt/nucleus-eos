@@ -48,6 +48,8 @@ transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
 
 `LoginWithEpicAccountAsync` and `LoginWithExternalTokenAsync` cover Epic accounts and other identity providers, and `LoginWithDevAuthAsync` logs in through EOS's Developer Authentication Tool during development. `EOSManager` refreshes the Connect login before it expires. Without PlayEveryWare, implement `IEosPlatformProvider` yourself; `Documentation~/Setup.md` has an example.
 
+The Host and Join sample, in the package's Samples tab in the Package Manager, is a scene that does all of this with PlayEveryWare's plugin.
+
 Sharing the host's Product User ID with the players who join it is left to the game, for example through EOS Lobbies or a friend invite.
 
 ## Tested

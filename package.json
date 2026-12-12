@@ -7,6 +7,13 @@
   "license": "MIT",
   "licensesUrl": "https://github.com/maxkratt/nucleus-eos/blob/master/LICENSE.md",
   "documentationUrl": "https://github.com/maxkratt/nucleus-eos#readme",
+  "samples": [
+    {
+      "displayName": "Host and Join",
+      "description": "A scene that logs in with a Device ID or Dev Auth, hosts, joins by Product User ID and sends test payloads. Requires PlayEveryWare's EOS plugin.",
+      "path": "Samples~/HostAndJoin"
+    }
+  ],
   "author": {
     "name": "maxkratt",
     "url": "https://github.com/maxkratt"
