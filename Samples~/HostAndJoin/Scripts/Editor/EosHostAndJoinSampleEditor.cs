@@ -1,4 +1,3 @@
-using Nucleus.Integrations.Unity.Editor;
 using UnityEditor;
 
 namespace Nucleus.Integrations.EOS.Samples.HostAndJoin.Editor
@@ -12,9 +11,10 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin.Editor
         /// <inheritdoc/>
         public override void OnInspectorGUI()
         {
-            NucleusInspectorGUI.DrawScriptField(serializedObject);
-
             serializedObject.Update();
+
+            using (new EditorGUI.DisabledScope(disabled: true))
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("m_Script"));
 
             EditorGUILayout.HelpBox("To run two instances on one machine, log one in with Dev Auth and the other with its Device ID, so each has its own Product User ID.", MessageType.Info);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_eosNetworkTransport"));
