@@ -7,9 +7,9 @@ This guide goes from an empty Epic Developer Portal product to two players conne
 Sign in at [dev.epicgames.com/portal](https://dev.epicgames.com/portal) with an Epic account in your organisation.
 
 1. Create a product. You can rename it later.
-2. Add a client policy, then a client. In **Product Settings > Clients**, under **Client policies**, add a client policy of the predefined **Peer2Peer** type, Epic's policy for peer-hosted matches, with **User required** checked. Then under **Clients**, add a client that uses it.
-3. Copy the SDK credentials. The **SDK Download & Credentials** tab of **Product Settings** lists the Product ID, the Sandbox ID, the Deployment ID, and the client's Client ID and Client Secret. The **Key** button next to the client credentials shows the encryption key, which EOS created along with them.
-4. Only for Epic account logins, Dev Auth included: open the product's application under **Epic Account Services** and fill in its three tabs: **Brand Settings**, **Permissions** (Basic Profile is the lowest level), and **Linked Clients**, where you pick the client from step 2 and save. Until Epic's brand review passes, only accounts in your organisation can log in. Device ID and external token logins go through the Connect interface alone and do not need this.
+2. Add a client policy, then a client. In **Product Settings > Clients**, under **Client policies**, add a client policy of the predefined **Peer2Peer** type, Epic's policy for peer-hosted matches. It already has **User required** checked. Then under **Clients**, add a client that uses it.
+3. Copy the SDK credentials. The **SDK Download & Credentials** tab of **Product Settings** lists the Product ID, the Sandbox ID, the Deployment ID, and the client's Client ID and Client Secret.
+4. Only for Epic account logins, Dev Auth included: open the product's application under **Epic Account Services** and set up **Permissions** (Basic Profile is always on) and **Linked clients**, where you pick the client from step 2 and save. **Brand settings** can wait while you develop: until Epic's brand review passes, only accounts in your organisation can log in. Device ID and external token logins go through the Connect interface alone and do not need this.
 
 The Developer Portal's layout changes from time to time. If a name here does not match, Epic's documentation at [dev.epicgames.com/docs](https://dev.epicgames.com/docs) is the authority.
 
@@ -18,7 +18,7 @@ The Developer Portal's layout changes from time to time. If a name here does not
 The transport is built against PlayEveryWare's plugin 6.2.0.
 
 1. Install it. In the Package Manager, **+ > Install package from git URL**, add `https://github.com/PlayEveryWare/eos_plugin_for_unity_upm.git#v6.2.0`. Git LFS must be installed.
-2. Configure it. Open **EOS Plugin > EOS Configuration** and paste in the product name, the IDs, the client credentials and the encryption key from step 1. The product version can be any number, but it cannot be empty. Click **Save All Changes**. The plugin writes the configuration to `Assets/StreamingAssets/EOS`.
+2. Configure it. Open **EOS Plugin > EOS Configuration** and paste in the product name, the IDs and the client credentials from step 1. The plugin generates an encryption key for the client credentials, which the **Key** button next to them shows; EOS uses it only for Player Data Storage and Title Storage. The product version can be any number, but it cannot be empty. Click **Save All Changes**. The plugin writes the configuration to `Assets/StreamingAssets/EOS`.
 3. Add EOSManager to the scene. Add the `EOSManager` component to a GameObject in each scene that uses EOS. The plugin's `Singletons.prefab` does the same, but in 6.2.0 it ships only with the plugin's Standard Samples, which must be imported from the Package Manager first. `EOSManager` creates the platform when it wakes and ticks it every frame on the main thread, which is what the transport expects.
 
 PlayEveryWare's own [configuration guide](https://github.com/EOS-Contrib/eos_plugin_for_unity/blob/stable/com.playeveryware.eos/Documentation~/configure_plugin.md) has screenshots of each step.
@@ -58,7 +58,32 @@ await unityTransportManager.StartClientAsync(eosNetworkTransport);
 
 For a fixed host, such as a test against your own machine, type its ID into **Host to Join** on the component instead. A `HostUserId` set in code wins over it.
 
-Sharing the host's ID is left to the game, for example through EOS Lobbies, a friend invite or the Newfarm directory that host migration uses.
+How players learn the host's ID is up to the game: a join code, described next, a friend invite, or the Newfarm directory that host migration uses.
+
+### Join codes
+
+`EosJoinCodes`, in the `Nucleus.Integrations.EOS.Lobbies` assembly and namespace, shares the host's ID as a 6 character code that players can read out or type. The host's code names a public EOS lobby with only the host in it, and a player's lookup reads that lobby's owner without joining it.
+
+```csharp
+EosJoinCodes joinCodes = new(provider);
+
+// Host, once its server runs.
+Result openResult = await joinCodes.OpenAsync();
+string code = joinCodes.Code;
+
+// Player, before starting the client. Case, spaces and hyphens in the typed code do not matter.
+EosHostLookup lookup = await joinCodes.FindHostAsync(typedCode);
+
+if (lookup.Result is Result.Success)
+    transport.HostUserId = lookup.HostUserId;
+```
+
+- The client policy must allow lobbies. The predefined Peer2Peer policy does. A custom policy needs the Lobbies actions `connect`, `readLobby` and `findLobbies`; without them EOS answers `ClientPolicyMissingAction`.
+- The code does not follow the server. Open it once the server runs, close it with `CloseAsync` when the server stops, and dispose the object when done.
+- `CodeLost` reports that EOS closed the lobby on its own. Connected players stay connected; open a new code to let more in.
+- A code is not a password: anyone who has it or guesses it finds the host. Refuse players with `ConnectionRequestCheck` or an authenticator.
+- After a host migration the old code is gone, so the new host opens its own.
+- Epic advises against mixing lobbies that choose their own ID, as these do, with lobbies that do not. If your game already runs its own lobbies, put the host's ID in those instead.
 
 ### Which login to use
 
@@ -83,7 +108,7 @@ A phone that leaves the app for more than about 30 seconds is dropped by the hos
 
 ### Trying it
 
-The Host and Join sample logs in, hosts and joins from an IMGUI screen. Import it from the Samples tab of Nucleus EOS in the Package Manager, open its `HostAndJoin` scene and add that scene to the build's scene list. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance and press **Join**.
+The Host and Join sample logs in, hosts and joins from an IMGUI screen. Import it from the Samples tab of Nucleus EOS in the Package Manager, open its `HostAndJoin` scene and add that scene to the build's scene list. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance, or open a join code on the host and type that, and press **Join**.
 
 ## Without PlayEveryWare
 

@@ -28,6 +28,10 @@ While a peer's server runs, its own client pairs with it in process and passes p
 
 `RelayControl.NoRelays` and `RelayControl.ForceRelays` cannot connect to each other, so the host and its players have to use the same value. Sharing it is left to the game, alongside the host's Product User ID.
 
+### A join code is a lobby nobody joins
+
+`EosJoinCodes` creates a lobby whose ID is the code, and a lookup searches for that ID and reads the owner. Letting the code be the lobby's ID means EOS refuses a code already in use, so there is no collision to detect, and creating the lobby is the only request a host makes. Players do not join it, since Nucleus already tracks who is in the session and a second member list could only disagree with it. The lobby still gets every slot EOS allows, because a full lobby is not found.
+
 ## Found by running it
 
 ### The Editor crashed in `EOS_P2P_ClearPacketQueue` on leaving play mode

@@ -6,6 +6,7 @@ using CodeBoost.Performance;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using Nucleus.Connections;
+using Nucleus.Integrations.EOS.Lobbies;
 using Nucleus.Integrations.EOS.PlayEveryWare;
 using Nucleus.Integrations.EOS.Unity;
 using Nucleus.Integrations.Unity;
@@ -21,7 +22,7 @@ using UnityEngine;
 namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 {
     /// <summary>
-    /// A small screen for trying the EOS transport: log in with Dev Auth or a Device ID, then host, or join a host by its Product User ID.
+    /// A small screen for trying the EOS transport: log in with Dev Auth or a Device ID, then host, or join a host by its Product User ID or join code.
     /// </summary>
     /// <remarks>
     /// Two instances on one machine need two Product User IDs, so log one in with Dev Auth and the other with its Device ID.
@@ -84,6 +85,10 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         private PlayEveryWarePlatformProvider? _platformProvider;
         /// <summary>
+        /// Opens a join code while hosting, and finds the host behind one when joining.
+        /// </summary>
+        private EosJoinCodes? _eosJoinCodes;
+        /// <summary>
         /// The Unity transport manager that owns <see cref="_eosNetworkTransport"/>.
         /// </summary>
         private UnityTransportManager? _unityTransportManager;
@@ -125,7 +130,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         private string _localUserIdText = "";
         /// <summary>
-        /// The host's Product User ID as the player typed or pasted it.
+        /// The host's Product User ID or join code as the player typed or pasted it.
         /// </summary>
         private string _hostUserIdText = "";
         /// <summary>
@@ -179,7 +184,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         private const string HostArgument = "-eosHost";
         /// <summary>
-        /// The launch argument, followed by the host's Product User ID, that joins that host once the launch login succeeds.
+        /// The launch argument, followed by the host's Product User ID or join code, that joins that host once the launch login succeeds.
         /// </summary>
         private const string JoinArgument = "-eosJoin";
         /// <summary>
@@ -234,6 +239,8 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             _platformProvider = new();
             _platformProvider.Ready += OnPlatformReady;
+            _eosJoinCodes = new(_platformProvider);
+            _eosJoinCodes.CodeLost += OnJoinCodeLost;
 
             // A user logged in before this woke raises nothing to subscribe to, so adopt it.
             if (_platformProvider.IsReady)
@@ -304,6 +311,9 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
                 SampleGUI.Section("SESSION");
                 GUILayout.Label(_isServerStarted ? "Hosting." : "Joined as a client.");
 
+                if (_isServerStarted)
+                    DrawJoinCode();
+
                 DrawDebug();
 
                 SampleGUI.Section("PAYLOAD TEST");
@@ -329,7 +339,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
                 OnHostClicked();
 
             SampleGUI.Section("JOIN");
-            GUILayout.Label("Host's Product User ID");
+            GUILayout.Label("Host's Product User ID or join code");
             _hostUserIdText = GUILayout.TextField(_hostUserIdText);
 
             if (GUILayout.Button("Paste ID"))
@@ -337,6 +347,27 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             if (GUILayout.Button("Join"))
                 OnJoinClicked();
+        }
+
+        /// <summary>
+        /// Draws the open join code, or the button that opens one.
+        /// </summary>
+        private void DrawJoinCode()
+        {
+            SampleGUI.Section("JOIN CODE");
+
+            if (_eosJoinCodes!.Code.Length == 0)
+            {
+                if (GUILayout.Button("Open a join code"))
+                    OnOpenJoinCodeClicked();
+
+                return;
+            }
+
+            GUILayout.TextField(_eosJoinCodes.Code);
+
+            if (GUILayout.Button("Copy code"))
+                GUIUtility.systemCopyBuffer = _eosJoinCodes.Code;
         }
 
         /// <summary>
@@ -422,7 +453,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// Logs in with a Device ID and joins a host when the launch arguments ask for it, so a build can be tested without clicking.
         /// </summary>
         /// <remarks>
-        /// Run it as <c>HostAndJoin.exe -eosDeviceLogin -eosJoin &lt;host Product User ID&gt;</c>, adding <c>-eosRelay 1</c> to force relays or <c>-eosRelay 2</c> to disable them.
+        /// Run it as <c>HostAndJoin.exe -eosDeviceLogin -eosJoin &lt;host Product User ID or join code&gt;</c>, adding <c>-eosRelay 1</c> to force relays or <c>-eosRelay 2</c> to disable them.
         /// Adding <c>-eosSendBurst</c> sends a burst of payloads to the host once the join authenticates.
         /// Run it as <c>HostAndJoin.exe -eosDeviceLogin -eosHost</c> to host instead.
         /// </remarks>
@@ -519,23 +550,58 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         }
 
         /// <summary>
-        /// Joins the host whose Product User ID the player entered.
+        /// Opens a join code for this host through EOS Lobbies.
         /// </summary>
-        private async void OnJoinClicked()
+        private async void OnOpenJoinCodeClicked()
         {
-            ProductUserId? hostUserId = ProductUserId.FromString(_hostUserIdText.Trim());
-
-            if (hostUserId is null || !hostUserId.IsValid())
-            {
-                AddEventLine("The host's ID is not a valid Product User ID.");
-
-                return;
-            }
-
             _isBusy = true;
 
             try
             {
+                Result result = await _eosJoinCodes!.OpenAsync();
+
+                if (this != null)
+                    AddEventLine(result is Result.Success ? $"The join code [{_eosJoinCodes.Code}] is open." : $"Opening a join code failed with [{result}].");
+            }
+            finally
+            {
+                _isBusy = false;
+            }
+        }
+
+        /// <summary>
+        /// Joins the host whose Product User ID or join code the player entered.
+        /// </summary>
+        private async void OnJoinClicked()
+        {
+            _isBusy = true;
+
+            try
+            {
+                ProductUserId? hostUserId;
+
+                if (EosJoinCodes.TryNormalizeCode(_hostUserIdText, out string joinCode))
+                {
+                    EosHostLookup eosHostLookup = await _eosJoinCodes!.FindHostAsync(joinCode);
+
+                    if (this == null)
+                        return;
+
+                    AddEventLine($"Looking up the join code [{joinCode}] finished with [{eosHostLookup.Result}].");
+                    hostUserId = eosHostLookup.HostUserId;
+                }
+                else
+                {
+                    hostUserId = ProductUserId.FromString(_hostUserIdText.Trim());
+                }
+
+                if (hostUserId is null || !hostUserId.IsValid())
+                {
+                    AddEventLine("There is no host to join by that ID or code.");
+
+                    return;
+                }
+
                 if (await TryPrepareTransportAsync() && this != null)
                 {
                     _eosTransport!.HostUserId = hostUserId;
@@ -726,6 +792,12 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         }
 
         /// <summary>
+        /// Records the join code going away on its own.
+        /// </summary>
+        /// <param name="code">The code that stopped working.</param>
+        private void OnJoinCodeLost(string code) => AddEventLine($"The join code [{code}] stopped working.");
+
+        /// <summary>
         /// Records why EOS closed a link.
         /// </summary>
         /// <param name="connection">The link's Connection, or <see langword="null"/> when it never finished connecting.</param>
@@ -738,7 +810,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         }
 
         /// <summary>
-        /// Reads whether this peer's server and client run.
+        /// Reads whether this peer's server and client run, and closes the join code once the server has stopped.
         /// </summary>
         /// <remarks>Read on every edge that can change them: a local state change, an authentication, a closed link and a stop.</remarks>
         private void ReadStartedStates()
@@ -746,8 +818,13 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             _isServerStarted = _transportManager!.IsServerStarted;
             _isClientStarted = _transportManager.IsClientStarted;
 
-            if (!_isServerStarted)
-                _remoteConnections.Clear();
+            if (_isServerStarted)
+                return;
+
+            _remoteConnections.Clear();
+
+            /* A failed close is logged by the join codes themselves, and EOS removes the lobby once this user goes offline. */
+            _ = _eosJoinCodes!.CloseAsync();
         }
 
         /// <summary>
@@ -783,6 +860,12 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             {
                 _clientManager.LocalClientAuthenticated -= OnLocalClientAuthenticated;
                 _clientManager.LocalClientAuthenticated -= OnLaunchClientAuthenticated;
+            }
+
+            if (_eosJoinCodes is not null)
+            {
+                _eosJoinCodes.CodeLost -= OnJoinCodeLost;
+                _eosJoinCodes.Dispose();
             }
 
             if (_platformProvider is not null)

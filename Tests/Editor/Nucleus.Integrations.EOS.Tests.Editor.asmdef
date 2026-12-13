@@ -3,6 +3,7 @@
     "rootNamespace": "Nucleus.Integrations.EOS.Tests",
     "references": [
         "Nucleus.Integrations.EOS",
+        "Nucleus.Integrations.EOS.Lobbies",
         "com.Epic.OnlineServices",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

@@ -215,7 +215,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
             {
                 Rect rowRect = EditorGUILayout.GetControlRect();
 
-                EditorGUI.LabelField(new Rect(rowRect.x, rowRect.y, rowRect.width - CopyButtonWidth - 4f, rowRect.height), new GUIContent("Host's ID", "The Product User ID players join this host by."), new GUIContent(_hostIdRowText));
+                EditorGUI.LabelField(new Rect(rowRect.x, rowRect.y, rowRect.width - CopyButtonWidth - 4f, rowRect.height), new GUIContent("Host's ID", "The Product User ID players join this host by."), new GUIContent(_hostIdRowText, _hostIdRowText));
 
                 if (GUI.Button(new Rect(rowRect.xMax - CopyButtonWidth, rowRect.y, CopyButtonWidth, rowRect.height), "Copy", EditorStyles.miniButton))
                     EditorGUIUtility.systemCopyBuffer = _hostIdRowText;

@@ -50,7 +50,24 @@ transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
 
 The Host and Join sample, in the package's Samples tab in the Package Manager, is a scene that does all of this with PlayEveryWare's plugin.
 
-Sharing the host's Product User ID with the players who join it is left to the game, for example through EOS Lobbies or a friend invite.
+### Join codes
+
+The game decides how players learn the host's Product User ID. `EosJoinCodes` (namespace `Nucleus.Integrations.EOS.Lobbies`) does it with a 6 character code, kept in an EOS lobby:
+
+```csharp
+EosJoinCodes joinCodes = new(provider);
+
+// Host, once its server runs. Show joinCodes.Code to the players.
+Result openResult = await joinCodes.OpenAsync();
+
+// Player, before starting the client.
+EosHostLookup lookup = await joinCodes.FindHostAsync(typedCode);
+
+if (lookup.Result is Result.Success)
+    transport.HostUserId = lookup.HostUserId;
+```
+
+Close the code with `CloseAsync` when the server stops, and dispose the object when done. `Documentation~/Setup.md` covers the client policy it needs and what it does not do.
 
 ## Tested
 
@@ -60,6 +77,7 @@ Sharing the host's Product User ID with the players who join it is left to the g
 | Join from a phone on mobile data, relays allowed and forced, 4 MiB bursts to the host | Galaxy A15 to Windows on a home network, strict NATs on both, Dec 12, 2026 | Connected, through Epic's relay when forced; every payload intact and in order |
 | The same with relays disabled or mismatched | As above | Timed out cleanly with `TimedOut`, and the next join worked |
 | A phone moving from Wi-Fi to mobile data mid-session | As above | The link recovered in about 4 seconds and the session continued |
+| Join by a join code, 4 MiB burst to the host | Windows, one PC, Dec 13, 2026 | Found the host, connected directly and authenticated; every payload intact |
 | Leaving play mode with a session open | Windows Editor | Shuts down cleanly; was a native crash |
 
 Not yet run: a phone as the host, host migration between more than two players or across networks, and iOS.

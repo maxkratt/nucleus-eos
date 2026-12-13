@@ -3,6 +3,9 @@
 ## Nucleus EOS 0.4.0
 
 - The package now requires Nucleus 0.6.0 or later, since the host migration component is always compiled.
+- Join codes: EosJoinCodes, in the new Nucleus.Integrations.EOS.Lobbies assembly, shares a host's Product User ID through EOS Lobbies as a 6 character code. The host opens a code with OpenAsync and closes it with CloseAsync, players find the host with FindHostAsync, and CodeLost reports a code EOS closed on its own. The EOS client's policy must allow lobbies.
+- The Host and Join sample opens a join code while hosting, and joins by code as well as by Product User ID, its `-eosJoin` launch argument included.
+- The inspector's host ID shows in full in a tooltip, since a narrow inspector clips it.
 - The Host and Join sample ships with the package: import it from the package's Samples tab in the Package Manager. It needs PlayEveryWare's plugin.
 - EosNetworkTransport gains a Log Level field, carried to the new EosTransportSettings.LogLevel: the most detailed messages the transport logs, from Information (everything) to Disabled. The game-wide CodeBoost level still applies on top. The PlayEveryWare platform provider's login messages are not filtered by it.
 - EosNetworkTransport's inspector shows the host's Product User ID with a Copy button while it hosts, live rows for the link path, the players' paths and the packet queues, and the fields under Connection, Session and a collapsed Advanced section. A socket name EOS would refuse is flagged.

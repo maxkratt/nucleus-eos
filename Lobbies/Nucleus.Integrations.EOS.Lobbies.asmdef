@@ -1,0 +1,26 @@
+{
+    "name": "Nucleus.Integrations.EOS.Lobbies",
+    "rootNamespace": "Nucleus.Integrations.EOS.Lobbies",
+    "references": [
+        "Nucleus.Integrations.EOS",
+        "com.Epic.OnlineServices"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "NUCLEUS_EOS",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS"
+        }
+    ],
+    "noEngineReferences": true
+}
