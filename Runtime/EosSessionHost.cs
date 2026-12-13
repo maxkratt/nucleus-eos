@@ -74,10 +74,10 @@ namespace Nucleus.Integrations.EOS
         public void Poll() { }
 
         /// <inheritdoc/>
-        /// <remarks>Opening the server is immediate once the platform provider is ready: EOS binds its listeners on the spot.</remarks>
+        /// <remarks>The server opens at once when the platform provider is ready, so the timeout is unused.</remarks>
         public async Task<SessionHostResult> StartHostingAsync(uint timeoutMilliseconds)
         {
-            // Checked before the server starts, so a peer that cannot say who it is never stands up a session nobody can reach.
+            // Without a Product User ID there is no credential to publish, so nobody could join.
             if (_eosTransport.PlatformProvider is not { IsReady: true, LocalUserId: { } })
             {
                 EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"This peer cannot host the session, because [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] is not set, not ready, or not logged in.");
@@ -97,15 +97,15 @@ namespace Nucleus.Integrations.EOS
 
             if (hostUserId is null || !hostUserId.IsValid())
             {
-                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"[{credential}] is not a Product User ID, which is this peer's own fault rather than the host's.");
+                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"[{credential}] is not a Product User ID, so the join was not tried.");
 
                 return SessionHostResult.LocalFailure;
             }
 
-            // Whatever this peer was in is left before another is tried, so a retry never builds on the attempt before it.
+            // Leave any current session or earlier attempt first.
             await LeaveAsync();
 
-            // A peer whose server started meanwhile would only pair with itself, which is not the session it was sent to.
+            // While this peer's server runs, its client would pair with that server instead of the host it was sent to.
             if (IsHostingLinkUp)
             {
                 EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, "A join was asked for while this peer is hosting, so it was not tried.");
@@ -123,9 +123,8 @@ namespace Nucleus.Integrations.EOS
             if (await _eosTransport.GetClientConnectOutcomeTask())
                 return SessionHostResult.Success;
 
-            /* The host closing the connect is the one thing a directory should hear: the host is not there, or will not have this peer.
-             * A host that never answered is left to the directory, which stops hearing its heartbeat anyway, so a peer whose own line
-             * dropped never has a healthy host challenged. */
+            /* Only a refusal is reported against the host. No answer may be this peer's own network failing, and the directory
+             * notices a dead host by its missing heartbeat. */
             return _eosTransport.IsLastConnectRefused ? SessionHostResult.CredentialUnreachable : SessionHostResult.LocalFailure;
         }
 

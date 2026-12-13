@@ -1,6 +1,6 @@
 # Design notes
 
-Why the transport is built the way it is, and what running it turned up. Each entry found by running the package names what was seen, the cause and what the code does about it.
+Why the transport is built the way it is, and the bugs found in testing.
 
 ## Choices
 
@@ -32,7 +32,7 @@ While a peer's server runs, its own client pairs with it in process and passes p
 
 `EosJoinCodes` creates a lobby whose ID is the code, and a lookup searches for that ID and reads the owner. Letting the code be the lobby's ID means EOS refuses a code already in use, so there is no collision to detect, and creating the lobby is the only request a host makes. Players do not join it, since Nucleus already tracks who is in the session and a second member list could only disagree with it. The lobby still gets every slot EOS allows, because a full lobby is not found.
 
-## Found by running it
+## Bugs found in testing
 
 ### The Editor crashed in `EOS_P2P_ClearPacketQueue` on leaving play mode
 

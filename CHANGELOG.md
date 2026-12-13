@@ -2,28 +2,22 @@
 
 ## Nucleus EOS 0.4.0
 
-- The package now requires Nucleus 0.6.0 or later, since the host migration component is always compiled.
-- Join codes: EosJoinCodes, in the new Nucleus.Integrations.EOS.Lobbies assembly, shares a host's Product User ID through EOS Lobbies as a 6 character code. The host opens a code with OpenAsync and closes it with CloseAsync, players find the host with FindHostAsync, and CodeLost reports a code EOS closed on its own. The EOS client's policy must allow lobbies.
-- The Host and Join sample opens a join code while hosting, and joins by code as well as by Product User ID, its `-eosJoin` launch argument included.
-- The inspector's host ID shows in full in a tooltip, since a narrow inspector clips it.
-- The Host and Join sample ships with the package: import it from the package's Samples tab in the Package Manager. It needs PlayEveryWare's plugin.
-- EosNetworkTransport gains a Log Level field, carried to the new EosTransportSettings.LogLevel: the most detailed messages the transport logs, from Information (everything) to Disabled. The game-wide CodeBoost level still applies on top. The PlayEveryWare platform provider's login messages are not filtered by it.
-- EosNetworkTransport's inspector shows the host's Product User ID with a Copy button while it hosts, live rows for the link path, the players' paths and the packet queues, and the fields under Connection, Session and a collapsed Advanced section. A socket name EOS would refuse is flagged.
-- EosNetworkTransport gains a Host to Join field: the host's Product User ID as text, carried to the new EosTransportSettings.HostUserIdText. A client parses it when it connects while EosTransport.HostUserId is unset, so a host set in code still wins. The inspector warns when the text is not 32 hexadecimal digits.
-- EosNetworkTransport gains incoming and outgoing packet queue limits, entered in KiB and carried to EosTransportSettings; 0 keeps a queue unlimited.
-- EosTransportSettings.IsValidSocketName checks a socket name. Opening a socket now also refuses a name with characters other than ASCII letters and digits, which EOS rejects.
-- Android builds work with PlayEveryWare's plugin 6.2.0 on Unity 6.6. The plugin's Gradle files are rejected by that Unity version, so the package corrects them during the build: the streaming assets entry of gradleTemplate.properties, the plugin module's build file, and core library desugaring in the launcher. It applies to plugin 6.2.0 only.
-- Documentation~/Setup.md, a setup guide: the Epic Developer Portal, PlayEveryWare's plugin, then the transport, and an IEosPlatformProvider for a game that creates and logs in its own EOS platform.
-- Host migration (Nucleus Pro, Nucleus 0.6.0 or later): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. A remaining player takes over and publishes its Product User ID through a Newfarm directory, and the others rejoin it. EosSessionHost carries the session for NewfarmHostMigration, ported from the Steamworks transport's.
-- EosNetworkTransport gains a Connecting Timeout field, 30 seconds by default, carried to Configuration.ConnectingTimeoutSeconds. A build's join timed out at 10 seconds because EOS's messaging connection took 6 seconds to come up after login.
-- The Host and Join sample's `-eosSendBurst` launch argument sends a burst of test payloads to the host once the launch join authenticates. A run sent 64 payloads of 64 KiB from client to host, all intact and in order.
-- Fixed: a player that left and joined again within 30 seconds was stuck at Connected for good and never authenticated. EOS reports a departure as an interruption, and swapped the returning player's new session into the old link without telling the host. Each client session now connects on its own socket name, EosTransportSettings.SocketName followed by EosTransportSettings.SessionSuffixLength random characters, and the host listens on every socket name and accepts the sessions of its own. A host still holding a returning player's lost session closes it and refuses the new request, and the client asks again on a fresh socket, when the host refuses it or has not answered in 12 seconds, at most twice per connect; a rejoin right after a crash connected in about 15 seconds. Hosts and clients must both run this version.
-- A reliable payload split into pieces now carries its length in the first piece's header, so the receiver rents its reassembly array once at that size instead of growing it by doubling and copying as the pieces arrive. A stream whose pieces do not add up to the declared length is dropped. Hosts and clients must both run this version.
-- EosTransportSettings.MaximumSocketNameLength is now 24, leaving room for the session suffix. Socket names must be alphanumeric.
-- Packets are attributed to a peer by sender, not by socket name, so other EOS P2P traffic between the same users must use other channel numbers than the transport's 0 and 1.
-- The Host and Join sample's `-eosHost` launch argument hosts once the Device ID login succeeds.
-- EosTransport.TryGetPacketQueueInfo and QueryNatType no longer allocate: the transport takes the P2P interface once when the platform provider becomes ready, since the EOS C# wrapper creates a new one on every GetP2PInterface call.
-- Warnings a peer or a failing EOS could repeat per packet log once: a send refusal once per peer until EOS accepts a packet for it again, a receive failure once until a packet arrives, and a malformed reliable packet once per peer until its connection closes. A recovery, or a refused peer's closure, reports how many refusals or failures were counted.
+Hosts and clients must both run this version, because the socket names and the reliable packet format changed.
+
+- Requires Nucleus 0.6.0 or later.
+- Join codes: EosJoinCodes, in the new Nucleus.Integrations.EOS.Lobbies assembly, shares a host's Product User ID as a 6 character code through EOS Lobbies. The EOS client's policy must allow lobbies.
+- Host migration (Nucleus Pro): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. EosSessionHost is ported from the Steamworks transport.
+- The Host and Join sample ships with the package, under Samples in the Package Manager. It needs PlayEveryWare's plugin.
+- EosNetworkTransport has new fields: Host to Join (the host's Product User ID as text; a host set in code wins), Connecting Timeout (30 seconds by default), incoming and outgoing packet queue limits, and Log Level.
+- EosNetworkTransport's inspector shows the host's Product User ID with a Copy button, the link paths and the packet queues while playing, and flags a socket name EOS would refuse.
+- Android builds work with PlayEveryWare's plugin 6.2.0 on Unity 6.6. The package corrects the plugin's Gradle files during the build, for that plugin version only.
+- Documentation~/Setup.md: a setup guide, with an example provider for a game that logs in to EOS itself.
+- Fixed: a player that left and joined again within 30 seconds reached Connected but never authenticated. Each client session now connects on its own socket name, EosTransportSettings.SocketName plus a random suffix, and asks again on a fresh name if the host refuses or does not answer, at most twice per connect.
+- Socket names must be ASCII letters and digits, at most 24 of them. EosTransportSettings.IsValidSocketName checks one.
+- Packets are matched to a peer by sender, not by socket name, so other EOS P2P traffic between the same users must avoid channels 0 and 1.
+- A split reliable payload carries its length in the first piece, so the receiver rents its array once. A payload whose pieces do not add up to that length is dropped.
+- EosTransport.TryGetPacketQueueInfo and QueryNatType no longer allocate.
+- Repeated send refusals, receive failures and malformed packets are logged once and counted, not logged per packet.
 
 ## Nucleus EOS 0.3.0
 

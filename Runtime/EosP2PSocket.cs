@@ -542,7 +542,7 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <remarks>
         /// Safe to call when already closed.
-        /// The notifications are removed before the connections close, so a close this peer asked for can never reach a socket that has moved on.
+        /// The notifications are removed before the connections close, so a closure this peer asked for is not reported to a socket that has already been reset.
         /// </remarks>
         internal void Close()
         {
@@ -570,7 +570,7 @@ namespace Nucleus.Integrations.EOS
             /* Only a listening socket owns every connection on the socket name. A client closes its one link through CloseConnection, so a peer that also hosts on this name keeps its own clients. */
             bool isListeningForConnectionRequests = _connectionRequestNotificationId is not Common.INVALID_NOTIFICATIONID;
 
-            /* Each removal is contained on its own: see LogStaleCallbackTable. A throw that ended Close here would leave the socket open on a dead link for good. */
+            /* Each removal is contained on its own: see LogStaleCallbackTable. A throw that ended Close here would leave the socket open on a dead link. */
             if (isListeningForConnectionRequests)
             {
                 try
@@ -876,7 +876,7 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>
         /// The wrapper removes the native notification first, then looks its own callback up by notification id in a static table, expecting exactly one.
         /// With domain reload off that table outlives the platform while EOS restarts its ids, so an id can match a callback left from an earlier play session and the lookup throws.
-        /// The notification is gone either way, and the stale entry is never called, since EOS dispatches by client data, not by id; so the close carries on.
+        /// The notification is gone either way, and the stale entry is never called, since EOS dispatches by client data, not by id, so the close continues.
         /// </remarks>
         private static void LogStaleCallbackTable(LoggerLevel logLevel, InvalidOperationException exception) =>
             EosLog.LogWarning<EosP2PSocket>(logLevel, $"The EOS C# wrapper failed to forget a removed notification, which happens when its callback table outlives the platform with domain reload off: [{exception.Message}]. EOS removed the notification, so the close continues.");

@@ -497,7 +497,7 @@ namespace Nucleus.Integrations.EOS
 
             long timestamp = Stopwatch.GetTimestamp();
 
-            /* Like the deadline below, an unanswered request is the absence of an edge, which no callback reports. */
+            /* EOS raises no notification for a request the host never answers, so it is timed here. */
             if (timestamp >= _noAnswerRedialTimestamp)
             {
                 EosLog.LogInformation<EosClientSocket>(_logLevel, $"The host has not answered in [{NoAnswerRedialDelayMilliseconds / 1000}] seconds. Asking again on a fresh socket.");
@@ -516,7 +516,7 @@ namespace Nucleus.Integrations.EOS
                 }
             }
 
-            /* A timeout is the absence of an edge, so no callback can report it. This pass already runs every frame while the socket is Connecting, so one comparison here costs nothing.
+            /* EOS raises no notification for a slow connect, so the deadline is checked here, on every pass while Connecting.
              * Once Connected the deadline is unset and this never fires; EOS then times the link out itself and reports it closed. */
             if (timestamp >= _connectDeadlineTimestamp)
             {

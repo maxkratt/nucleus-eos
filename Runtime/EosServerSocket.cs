@@ -470,7 +470,7 @@ namespace Nucleus.Integrations.EOS
 
             _closedPeerEvents.Clear();
 
-            /* The deadline is the absence of an edge, so no callback can report it; this pass already runs every frame, and the check costs nothing while no peer is kicked. */
+            /* EOS knows nothing of the kick deadline, so it is checked here on every pass. */
             if (_closeDeadlineTimestampsByKickedRemoteUserId.Count > 0 && TransportManager is not null)
                 CloseExpiredKickedPeers();
         }
