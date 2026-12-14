@@ -17,6 +17,7 @@ namespace Nucleus.Integrations.EOS.Unity
     /// The host's Product User ID can be typed here as text, or set in code as <see cref="EOS.EosTransport.HostUserId"/>.
     /// </remarks>
     [DisallowMultipleComponent]
+    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#3-the-transport")]
     public class EosNetworkTransport : NetworkTransport
     {
         /// <summary>

@@ -85,6 +85,19 @@ if (lookup.Result is Result.Success)
 - After a host migration the old code is gone, so the new host opens its own.
 - Epic advises against mixing lobbies that choose their own ID, as these do, with lobbies that do not. If your game already runs its own lobbies, put the host's ID in those instead.
 
+### Host migration
+
+Host migration keeps a session alive when its host leaves or crashes: a remaining player takes over, and the others reconnect to it by its Product User ID. It needs Nucleus Pro. With a Free `Nucleus.dll` the component still compiles, but every session call returns `false`.
+
+1. Add an `EosHostMigration` beside the `EosNetworkTransport`, on the same GameObject. Having it there is what turns host migration on.
+2. Choose the directory. Sessions are registered with a Newfarm directory, which tells the players who hosts next. **Directory Address** and **Directory Port** start at the public one, `newfarm.nucleus-networking.com` on port 47778. To use your own, set them before the transport is added.
+3. Log every player in to the same EOS product before it hosts or joins, since any of them may become the host.
+4. Host and join as in [The transport](#3-the-transport). A server opens its session once it is running, and each client is told which session it is in when it authenticates.
+
+`SessionId` identifies the session. A player that has it can call `JoinSessionAsync(sessionId)` to join whoever hosts now, without the host's Product User ID, once the transport has been added. `TrySurrenderHostingSession` hands the session to another player without leaving it.
+
+To react to a handover, derive from `EosHostMigration` and override `OnPromoting`, `OnPromoted`, `OnRejoined`, `OnAbandoned` or `OnSessionOpenFailed`.
+
 ### Which login to use
 
 - Device ID needs no account and no user interaction, so it suits testing and games without accounts. The user is tied to the device and is lost if the device is wiped.
