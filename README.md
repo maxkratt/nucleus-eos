@@ -1,4 +1,4 @@
-# Nucleus EOS
+![Nucleus EOS: NAT punch-through, Epic relay, Join codes](Documentation~/banner.svg)
 
 An Epic Online Services P2P transport for the Nucleus netcode engine. Players host and join each other by Product User ID, with NAT punch-through and Epic's relay as the fallback.
 
