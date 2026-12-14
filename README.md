@@ -1,6 +1,6 @@
 ![Nucleus EOS: NAT punch-through, Epic relay, Join codes](Documentation~/banner.svg)
 
-An Epic Online Services P2P transport for the Nucleus netcode engine. Players host and join each other by Product User ID, with NAT punch-through and Epic's relay as the fallback.
+An [Epic Online Services](https://onlineservices.epicgames.com) P2P transport for the [Nucleus](https://nucleus-networking.com) netcode engine. Players host and join each other by Product User ID, with NAT punch-through and Epic's relay as the fallback.
 
 It depends only on Epic's C# SDK. PlayEveryWare's EOS plugin is supported but optional.
 
