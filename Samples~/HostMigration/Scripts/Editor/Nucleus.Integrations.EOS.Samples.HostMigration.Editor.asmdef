@@ -1,0 +1,29 @@
+{
+    "name": "Nucleus.Integrations.EOS.Samples.HostMigration.Editor",
+    "rootNamespace": "Nucleus.Integrations.EOS.Samples.HostMigration.Editor",
+    "references": [
+        "Nucleus.Integrations.EOS.Samples.HostMigration",
+        "Nucleus.Integrations.Unity",
+        "Nucleus.Integrations.Unity.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "NUCLEUS_EOS_PLAYEVERYWARE",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS_PLAYEVERYWARE"
+        }
+    ],
+    "noEngineReferences": false
+}

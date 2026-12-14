@@ -9,9 +9,19 @@
   "documentationUrl": "https://github.com/maxkratt/nucleus-eos#readme",
   "samples": [
     {
+      "displayName": "Quick Start",
+      "description": "A scene where players host or join with a 6 character code and move a capsule. Start here. Requires PlayEveryWare's EOS plugin.",
+      "path": "Samples~/QuickStart"
+    },
+    {
       "displayName": "Host and Join",
       "description": "A scene that logs in with a Device ID or Dev Auth, hosts, joins by Product User ID and sends test payloads. Requires PlayEveryWare's EOS plugin.",
       "path": "Samples~/HostAndJoin"
+    },
+    {
+      "displayName": "Host Migration",
+      "description": "A scene whose session carries on under another player when its host hands it over, leaves or crashes. Requires Nucleus Pro and PlayEveryWare's EOS plugin.",
+      "path": "Samples~/HostMigration"
     }
   ],
   "author": {

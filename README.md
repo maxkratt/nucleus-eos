@@ -49,4 +49,4 @@ await unityTransportManager.StartClientAsync(eosNetworkTransport);
 
 Players can also join with a 6 character code instead of a Product User ID; see [join codes](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#join-codes).
 
-For a working scene, import the Host and Join sample from the package's Samples tab in the Package Manager.
+For a working scene, import a sample from the package's Samples tab in the Package Manager: Quick Start to host, join and move, Host and Join to test connections, or Host Migration (Nucleus Pro). The [setup guide](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#samples) covers each.

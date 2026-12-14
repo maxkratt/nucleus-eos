@@ -7,7 +7,7 @@ Hosts and clients must both run this version, because the socket names and the r
 - Requires Nucleus 0.6.0 or later.
 - Join codes: EosJoinCodes, in the new Nucleus.Integrations.EOS.Lobbies assembly, shares a host's Product User ID as a 6 character code through EOS Lobbies. The EOS client's policy must allow lobbies.
 - Host migration (Nucleus Pro): an EosHostMigration component beside the EosNetworkTransport keeps a session alive when its host leaves or crashes. EosSessionHost is ported from the Steamworks transport.
-- The Host and Join sample ships with the package, under Samples in the Package Manager. It needs PlayEveryWare's plugin.
+- Three samples ship with the package, under Samples in the Package Manager: Quick Start, Host and Join, and Host Migration (Nucleus Pro). They need PlayEveryWare's plugin.
 - EosNetworkTransport has new fields: Host to Join (the host's Product User ID as text; a host set in code wins), Connecting Timeout (30 seconds by default), incoming and outgoing packet queue limits, and Log Level.
 - EosNetworkTransport's inspector shows the host's Product User ID with a Copy button, the link paths and the packet queues while playing, and flags a socket name EOS would refuse.
 - Android builds work with PlayEveryWare's plugin 6.2.0 on Unity 6.6. The package corrects the plugin's Gradle files during the build, for that plugin version only.

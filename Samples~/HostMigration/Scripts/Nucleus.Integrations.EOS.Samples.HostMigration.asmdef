@@ -1,0 +1,31 @@
+{
+    "name": "Nucleus.Integrations.EOS.Samples.HostMigration",
+    "rootNamespace": "Nucleus.Integrations.EOS.Samples.HostMigration",
+    "references": [
+        "Nucleus.Integrations.EOS",
+        "Nucleus.Integrations.EOS.PlayEveryWare",
+        "Nucleus.Integrations.EOS.Unity",
+        "Nucleus.Integrations.Unity",
+        "Unity.InputSystem",
+        "com.Epic.OnlineServices",
+        "com.playeveryware.eos.core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "NUCLEUS_EOS_PLAYEVERYWARE",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS_PLAYEVERYWARE"
+        }
+    ],
+    "noEngineReferences": false
+}
