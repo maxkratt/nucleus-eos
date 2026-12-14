@@ -49,4 +49,13 @@ await unityTransportManager.StartClientAsync(eosNetworkTransport);
 
 Players can also join with a 6 character code instead of a Product User ID; see [join codes](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#join-codes).
 
-For a working scene, import a sample from the package's Samples tab in the Package Manager: Quick Start to host, join and move, Host and Join to test connections, or Host Migration (Nucleus Pro). The [setup guide](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#samples) covers each.
+## Samples
+
+Import them from the package's **Samples** tab in the Package Manager. Import **Shared** first: every other sample needs it. They all need PlayEveryWare's plugin, and each has a README with its setup and a test to run.
+
+| Sample | What it shows |
+|---|---|
+| [Shared](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/Shared/README.md) | The panel skin, login and input code the other samples use. |
+| [Quick Start](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/QuickStart/README.md) | Host or join with a 6 character code and move a capsule. Start here. |
+| [Host and Join](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostAndJoin/README.md) | Log in with a Device ID or Dev Auth, host, join by Product User ID and send test payloads. |
+| [Host Migration](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostMigration/README.md) | The session carries on under another player when its host hands it over, leaves or crashes. Needs Nucleus Pro. |

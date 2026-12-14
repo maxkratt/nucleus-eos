@@ -1,0 +1,27 @@
+{
+    "name": "Nucleus.Integrations.EOS.Samples",
+    "rootNamespace": "Nucleus.Integrations.EOS.Samples",
+    "references": [
+        "Nucleus.Integrations.EOS.PlayEveryWare",
+        "Unity.InputSystem",
+        "com.Epic.OnlineServices"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "NUCLEUS_EOS_PLAYEVERYWARE",
+        "!EOS_DISABLE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.playeveryware.eos",
+            "expression": "",
+            "define": "NUCLEUS_EOS_PLAYEVERYWARE"
+        }
+    ],
+    "noEngineReferences": false
+}

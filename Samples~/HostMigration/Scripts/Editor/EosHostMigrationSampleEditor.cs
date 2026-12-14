@@ -22,6 +22,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration.Editor
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_avatarPrefab"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_orbiterPrefab"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_devAuthCredentialName"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_guiSkin"));
 
             serializedObject.ApplyModifiedProperties();
         }

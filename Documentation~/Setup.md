@@ -121,29 +121,7 @@ A phone that leaves the app for more than about 30 seconds is dropped by the hos
 
 ### Samples
 
-Import these from the Samples tab of Nucleus EOS in the Package Manager. To run one in a build, add its scene to the build's scene list.
-
-Quick Start and Host Migration spawn networked prefabs. After importing either, open **Tools > Nucleus** and run **Rebuild Network Prefab Collection** from the **Build** tab, before making a build. Their materials need the Universal Render Pipeline.
-
-Two instances on one machine need two Product User IDs, so log one in with its Device ID and the other with [Dev Auth](#which-login-to-use).
-
-#### Quick Start sample
-
-Host to get a join code, or type one to join, then move a capsule with WASD. It logs in with the Device ID on its own. To run the Editor beside a build, make the build first, then enter a Dev Auth credential on the scene's `QuickStartSample` object.
-
-`EosQuickStartSample` is the script to copy into a game. The scene's `NetworkPlayerSpawner` spawns the players.
-
-#### Host Migration sample
-
-Needs Nucleus Pro. Log in, host, and give the other players the session ID. Then press **Hand over hosting**, or close the host: another player takes over, the cubes carry on circling, and every player keeps its avatar. A player that comes back joins by the same session ID and gets its avatar back.
-
-After the host closes or crashes, the others wait for the directory to notice before one of them takes over.
-
-In your own game, turn off **Extrapolation Enabled** on the `NetworkTransform` of anything that must hold its place during that wait, as this sample's prefabs do. Left on, moving objects coast in a straight line until the new host takes them over.
-
-#### Host and Join sample
-
-The Host and Join sample logs in, hosts and joins from an IMGUI screen. Import it from the Samples tab of Nucleus EOS in the Package Manager, open its `HostAndJoin` scene and add that scene to the build's scene list. Run it in the Editor and in a standalone build on the same PC, one logged in with Dev Auth and the other with its Device ID, since two instances need two Product User IDs. Copy the host's ID into the joining instance, or open a join code on the host and type that, and press **Join**.
+Import them from the Samples tab of Nucleus EOS in the Package Manager, **Shared** first, since the others do not compile without it. Each sample's README covers its setup and how to test it: [Quick Start](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/QuickStart/README.md), [Host and Join](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostAndJoin/README.md) and [Host Migration](https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostMigration/README.md).
 
 ## Without PlayEveryWare
 

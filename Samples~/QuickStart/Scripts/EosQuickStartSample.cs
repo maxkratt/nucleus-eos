@@ -17,7 +17,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
     /// The shortest path to a playable session: log in, host for a join code or type one to join, and move a capsule.
     /// </summary>
     /// <remarks>The scene's NetworkPlayerSpawner gives each player a capsule, so nothing here spawns anything.</remarks>
-    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#quick-start-sample")]
+    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/QuickStart/README.md")]
     public class EosQuickStartSample : MonoBehaviour
     {
         /// <summary>
@@ -33,6 +33,13 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         [SerializeField]
         [Tooltip("The Developer Authentication Tool credential to log in with. Leave empty to use this device's Device ID.")]
         private string _devAuthCredentialName = "";
+        /// <summary>
+        /// The skin the panel draws with.
+        /// </summary>
+        /// <remarks>Left empty, the panel draws with Unity's default look.</remarks>
+        [SerializeField]
+        [Tooltip("The skin the panel draws with. Leave empty for Unity's default look.")]
+        private GUISkin _guiSkin;
         /// <summary>
         /// Logs in and hands the EOS platform to the transport.
         /// </summary>
@@ -67,9 +74,9 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         private bool _isInSession;
 
         /// <summary>
-        /// The address the Developer Authentication Tool listens on.
+        /// The width of the panel, in pixels.
         /// </summary>
-        private const string DevAuthHost = "localhost:8888";
+        private const float PanelWidth = 320f;
 
         /// <summary>
         /// Resolves the managers and creates the platform provider, which must exist before the login.
@@ -99,9 +106,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         private async void Start()
         {
-            Result result = _devAuthCredentialName.Length == 0
-                ? await _platformProvider!.LoginWithDeviceIdAsync("Player")
-                : await _platformProvider!.LoginWithDevAuthAsync(DevAuthHost, _devAuthCredentialName);
+            Result result = await SampleLogin.LogInAsync(_platformProvider!, _devAuthCredentialName);
 
             // Without a login there is nothing to host or join with, so the buttons stay off.
             _isBusy = result is not Result.Success;
@@ -113,7 +118,8 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         private void OnGUI()
         {
-            GUILayout.BeginArea(new(10f, 10f, 300f, 200f), GUI.skin.box);
+            SampleGUI.BeginPanel(_guiSkin, PanelWidth, "QUICK START");
+
             GUILayout.Label(_statusText);
             GUI.enabled = !_isBusy;
 
@@ -123,7 +129,8 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
                 DrawHostAndJoin();
 
             GUI.enabled = true;
-            GUILayout.EndArea();
+
+            SampleGUI.EndPanel();
         }
 
         /// <summary>
@@ -131,10 +138,10 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         private void DrawHostAndJoin()
         {
-            if (GUILayout.Button("Host"))
+            if (SampleGUI.PrimaryButton("Host"))
                 Host();
 
-            GUILayout.Label("Join code");
+            SampleGUI.Section("JOIN CODE");
             _typedCode = GUILayout.TextField(_typedCode);
 
             if (GUILayout.Button("Join"))
@@ -148,7 +155,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         {
             if (_eosJoinCodes!.Code.Length > 0)
             {
-                GUILayout.Label("Share this code:");
+                SampleGUI.Section("SHARE THIS CODE");
                 GUILayout.TextField(_eosJoinCodes.Code);
             }
 

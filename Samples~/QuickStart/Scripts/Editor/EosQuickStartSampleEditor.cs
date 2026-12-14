@@ -19,6 +19,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart.Editor
             EditorGUILayout.HelpBox("After importing, run Rebuild Network Prefab Collection from the Build tab of Tools > Nucleus. To run two instances on one machine, build the player first, then enter a Dev Auth credential here for the Editor.", MessageType.Info);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_eosNetworkTransport"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_devAuthCredentialName"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_guiSkin"));
 
             serializedObject.ApplyModifiedProperties();
         }

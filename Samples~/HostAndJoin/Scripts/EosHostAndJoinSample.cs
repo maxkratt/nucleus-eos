@@ -28,7 +28,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
     /// Two instances on one machine need two Product User IDs, so log one in with Dev Auth and the other with its Device ID.
     /// The host and its players must pick the same relay setting, since forced relays and no relays cannot reach each other.
     /// </remarks>
-    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#host-and-join-sample")]
+    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostAndJoin/README.md")]
     public class EosHostAndJoinSample : MonoBehaviour
     {
         /// <summary>

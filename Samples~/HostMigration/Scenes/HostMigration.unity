@@ -198,6 +198,7 @@ MonoBehaviour:
   _avatarPrefab: {fileID: 5893310210203850603, guid: aafb4c805142a2444a9769572f5eb2e8, type: 3}
   _orbiterPrefab: {fileID: 8059959892729094528, guid: 7f14c694757532f438331665d45346c4, type: 3}
   _devAuthCredentialName: 
+  _guiSkin: {fileID: 11400000, guid: 0c30318d861c47f5beb8843f6a766680, type: 2}
 --- !u!4 &165456185
 Transform:
   m_ObjectHideFlags: 0

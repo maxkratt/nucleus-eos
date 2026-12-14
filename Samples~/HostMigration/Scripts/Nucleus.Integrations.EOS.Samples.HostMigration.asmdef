@@ -4,9 +4,9 @@
     "references": [
         "Nucleus.Integrations.EOS",
         "Nucleus.Integrations.EOS.PlayEveryWare",
+        "Nucleus.Integrations.EOS.Samples",
         "Nucleus.Integrations.EOS.Unity",
         "Nucleus.Integrations.Unity",
-        "Unity.InputSystem",
         "com.Epic.OnlineServices",
         "com.playeveryware.eos.core"
     ],

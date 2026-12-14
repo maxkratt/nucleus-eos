@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Nucleus.Integrations.EOS.Samples
 {
     /// <summary>
-    /// Drawing helpers for the sample's panel.
+    /// The drawing helpers the sample panels share.
     /// </summary>
     /// <remarks>
     /// Everything else a panel draws is a plain <see cref="GUILayout"/> call, which the panel's skin styles. A skin without the named

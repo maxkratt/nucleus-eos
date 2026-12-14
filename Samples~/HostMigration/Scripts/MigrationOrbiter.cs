@@ -8,7 +8,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
     /// Circles the middle of the world on whichever peer is hosting, so a handover shows as a pause.
     /// </summary>
     /// <remarks>Each step starts from where the object stands, so a new host carries on from where the last one left it.</remarks>
-    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#host-migration-sample")]
+    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostMigration/README.md")]
     public class MigrationOrbiter : NucleusBehaviour
     {
         /// <summary>

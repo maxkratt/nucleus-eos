@@ -395,6 +395,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Nucleus.Integrations.EOS.Samples.QuickStart::Nucleus.Integrations.EOS.Samples.QuickStart.EosQuickStartSample
   _eosNetworkTransport: {fileID: 757129177}
   _devAuthCredentialName: 
+  _guiSkin: {fileID: 11400000, guid: 0c30318d861c47f5beb8843f6a766680, type: 2}
 --- !u!4 &654938953
 Transform:
   m_ObjectHideFlags: 0

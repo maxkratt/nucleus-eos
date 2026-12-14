@@ -25,7 +25,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
     /// Players share the session's ID rather than the host's, since the ID stays the same whoever hosts.
     /// A session's host runs as a server without a client, the first host included, because that is what a promoted player becomes.
     /// </remarks>
-    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#host-migration-sample")]
+    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostMigration/README.md")]
     public class EosHostMigrationSample : MonoBehaviour
     {
         /// <summary>
@@ -63,6 +63,13 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         [SerializeField]
         [Tooltip("The Developer Authentication Tool credential to log in with. Leave empty to use this device's Device ID.")]
         private string _devAuthCredentialName = "";
+        /// <summary>
+        /// The skin the panel draws with.
+        /// </summary>
+        /// <remarks>Left empty, the panel draws with Unity's default look.</remarks>
+        [SerializeField]
+        [Tooltip("The skin the panel draws with. Leave empty for Unity's default look.")]
+        private GUISkin _guiSkin;
         /// <summary>
         /// Logs in and hands the EOS platform to the transport.
         /// </summary>
@@ -105,9 +112,9 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         private readonly Queue<string> _eventLines = new();
 
         /// <summary>
-        /// The address the Developer Authentication Tool listens on.
+        /// The width of the panel, in pixels.
         /// </summary>
-        private const string DevAuthHost = "localhost:8888";
+        private const float PanelWidth = 400f;
         /// <summary>
         /// The most events <see cref="_eventLines"/> keeps.
         /// </summary>
@@ -153,7 +160,8 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// </summary>
         private void OnGUI()
         {
-            GUILayout.BeginArea(new(10f, 10f, 380f, 420f), GUI.skin.box);
+            SampleGUI.BeginPanel(_guiSkin, PanelWidth, "HOST MIGRATION");
+
             GUI.enabled = !_isBusy;
 
             if (LocalUserIdText.Length == 0)
@@ -165,10 +173,12 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
 
             GUI.enabled = true;
 
+            SampleGUI.Section("EVENTS");
+
             foreach (string eventLine in _eventLines)
                 GUILayout.Label(eventLine);
 
-            GUILayout.EndArea();
+            SampleGUI.EndPanel();
         }
 
         /// <summary>
@@ -179,7 +189,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
             GUILayout.Label("Dev Auth credential, or empty for this device's Device ID");
             _devAuthCredentialName = GUILayout.TextField(_devAuthCredentialName);
 
-            if (GUILayout.Button("Log in"))
+            if (SampleGUI.PrimaryButton("Log in"))
                 LogIn();
         }
 
@@ -188,10 +198,10 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// </summary>
         private void DrawHostAndJoin()
         {
-            if (GUILayout.Button("Host a new session"))
+            if (SampleGUI.PrimaryButton("Host a new session"))
                 Host();
 
-            GUILayout.Label("Session ID");
+            SampleGUI.Section("SESSION ID");
             _typedSessionId = GUILayout.TextField(_typedSessionId);
 
             if (GUILayout.Button("Join"))
@@ -222,9 +232,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         {
             _isBusy = true;
 
-            Result result = _devAuthCredentialName.Length == 0
-                ? await _platformProvider!.LoginWithDeviceIdAsync("Player")
-                : await _platformProvider!.LoginWithDevAuthAsync(DevAuthHost, _devAuthCredentialName);
+            Result result = await SampleLogin.LogInAsync(_platformProvider!, _devAuthCredentialName);
 
             _isBusy = false;
             AddEventLine($"The login finished with [{result}].");

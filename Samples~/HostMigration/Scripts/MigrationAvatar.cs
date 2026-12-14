@@ -2,9 +2,6 @@
 using Nucleus.Integrations.Unity.Systems;
 using Nucleus.Systems;
 using UnityEngine;
-#if ENABLE_INPUT_SYSTEM
-using UnityEngine.InputSystem;
-#endif
 
 namespace Nucleus.Integrations.EOS.Samples.HostMigration
 {
@@ -15,7 +12,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
     /// It stays in the world when its owner leaves, standing still until the owner returns.
     /// A session's host has no client of its own, so it moves its avatar as the server, and every other player moves theirs as the controlling client.
     /// </remarks>
-    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#host-migration-sample")]
+    [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostMigration/README.md")]
     public class MigrationAvatar : NucleusBehaviour<MigrationAvatarComponent>
     {
         /// <summary>
@@ -75,7 +72,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
             if (!IsController(ControllerType.AnyController) || _eosHostMigrationSample == null || OwnerUserId != _eosHostMigrationSample.LocalUserIdText)
                 return;
 
-            Vector2 moveDirection = Vector2.ClampMagnitude(ReadMoveKeys(), 1f);
+            Vector2 moveDirection = SampleInput.ReadMoveDirection();
             transform.position += new Vector3(moveDirection.x, 0f, moveDirection.y) * (_moveSpeed * Time.deltaTime);
         }
 
@@ -92,29 +89,6 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
             MaterialPropertyBlock materialPropertyBlock = new();
             materialPropertyBlock.SetColor(BaseColorPropertyId, Color.HSVToRGB(hash % 360 / 360f, 0.7f, 0.9f));
             GetComponent<Renderer>().SetPropertyBlock(materialPropertyBlock);
-        }
-
-        /// <summary>
-        /// Reads WASD and the arrow keys through whichever input handling the project uses.
-        /// </summary>
-        /// <returns>The direction held, with each axis from -1 to 1.</returns>
-        private static Vector2 ReadMoveKeys()
-        {
-#if ENABLE_INPUT_SYSTEM
-            Keyboard keyboard = Keyboard.current;
-
-            if (keyboard is null)
-                return Vector2.zero;
-
-            float right = keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1f : 0f;
-            float left = keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1f : 0f;
-            float up = keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1f : 0f;
-            float down = keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1f : 0f;
-
-            return new(right - left, up - down);
-#else
-            return new(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-#endif
         }
     }
 }
