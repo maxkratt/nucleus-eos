@@ -18,6 +18,7 @@ using Nucleus.Managers.Server;
 using Nucleus.Managers.Transports;
 using Nucleus.Transports;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 {
@@ -68,12 +69,13 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         [Tooltip("How many payloads the burst button sends in one frame.")]
         private int _burstPayloadCount = 64;
         /// <summary>
-        /// The outgoing EOS packet queue limit in kibibytes, applied on the next host or join.
-        /// <see cref="UnlimitedOutgoingQueueKibibytes"/> removes the limit.
+        /// The outgoing EOS packet queue limit in kilobytes, applied on the next host or join.
+        /// <see cref="UnlimitedOutgoingQueueKilobytes"/> removes the limit.
         /// </summary>
         [SerializeField]
+        [FormerlySerializedAs("_outgoingQueueMaximumKibibytes")]
         [Tooltip("The outgoing EOS packet queue limit in KiB for the next host or join; 0 removes the limit.")]
-        private ulong _outgoingQueueMaximumKibibytes = UnlimitedOutgoingQueueKibibytes;
+        private ulong _outgoingQueueMaximumKilobytes = UnlimitedOutgoingQueueKilobytes;
         /// <summary>
         /// The skin the panel draws with.
         /// </summary>
@@ -197,9 +199,9 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         private const string SendBurstArgument = "-eosSendBurst";
         /// <summary>
-        /// The <see cref="_outgoingQueueMaximumKibibytes"/> value that removes the queue limit.
+        /// The <see cref="_outgoingQueueMaximumKilobytes"/> value that removes the queue limit.
         /// </summary>
-        private const ulong UnlimitedOutgoingQueueKibibytes = 0;
+        private const ulong UnlimitedOutgoingQueueKilobytes = 0;
         /// <summary>
         /// The FNV-1a 32-bit offset basis.
         /// </summary>
@@ -218,7 +220,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             if (Application.isMobilePlatform)
                 Screen.orientation = ScreenOrientation.Portrait;
 
-            CoreManager coreManager = NucleusUnity.BoundCoreManager;
+            CoreManager coreManager = NucleusUnity.CoreManager;
 
             if (coreManager is null || _eosNetworkTransport == null)
             {
@@ -255,7 +257,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         private void OnGUI()
         {
-            SampleGUI.BeginPanel(_guiSkin, PanelWidth, "HOST AND JOIN");
+            SampleGUI.StartPanel(_guiSkin, PanelWidth, "HOST AND JOIN");
 
             GUI.enabled = !_isBusy;
 
@@ -271,7 +273,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             foreach (string eventLine in _eventLines)
                 GUILayout.Label(eventLine);
 
-            SampleGUI.EndPanel();
+            SampleGUI.StopPanel();
         }
 
         /// <summary>
@@ -661,9 +663,9 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             _eosTransport.PlatformProvider = _platformProvider;
             _eosTransport.Settings.RelayControl = _relayControls[_relayControlIndex];
-            _eosTransport.Settings.OutgoingPacketQueueMaximumBytes = _outgoingQueueMaximumKibibytes == UnlimitedOutgoingQueueKibibytes
+            _eosTransport.Settings.OutgoingPacketQueueMaximumBytes = _outgoingQueueMaximumKilobytes == UnlimitedOutgoingQueueKilobytes
                 ? EosTransportSettings.UnsetPacketQueueMaximumBytes
-                : _outgoingQueueMaximumKibibytes * 1024;
+                : _outgoingQueueMaximumKilobytes * 1024;
 
             return true;
         }
@@ -723,21 +725,6 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         }
 
         /// <summary>
-        /// Hashes bytes with 32-bit FNV-1a.
-        /// </summary>
-        /// <param name="bytes">The bytes to hash.</param>
-        /// <returns>The hash.</returns>
-        private static uint ComputeChecksum(ArraySegment<byte> bytes)
-        {
-            uint checksum = ChecksumOffsetBasis;
-
-            for (int i = 0; i < bytes.Count; i++)
-                checksum = (checksum ^ bytes.Array![bytes.Offset + i]) * ChecksumPrime;
-
-            return checksum;
-        }
-
-        /// <summary>
         /// Shows the local user's ID once a login completes.
         /// </summary>
         /// <param name="eosPlatformProvider">The provider that became ready.</param>
@@ -755,7 +742,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         private void OnConnectionLocalStateChanged(ConnectionStateChange connectionStateChange)
         {
             ReadStartedStates();
-            AddEventLine($"The local [{connectionStateChange.Invoker}] is now [{connectionStateChange.Connection.LocalState}].");
+            AddEventLine($"The local [{connectionStateChange.NetworkRole}] is now [{connectionStateChange.Connection.LocalState}].");
         }
 
         /// <summary>
@@ -874,6 +861,21 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
                 _platformProvider.Ready -= OnPlatformReady;
                 _platformProvider.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Hashes bytes with 32-bit FNV-1a.
+        /// </summary>
+        /// <param name="bytes">The bytes to hash.</param>
+        /// <returns>The hash.</returns>
+        private static uint ComputeChecksum(ArraySegment<byte> bytes)
+        {
+            uint checksum = ChecksumOffsetBasis;
+
+            for (int i = 0; i < bytes.Count; i++)
+                checksum = (checksum ^ bytes.Array![bytes.Offset + i]) * ChecksumPrime;
+
+            return checksum;
         }
     }
 }

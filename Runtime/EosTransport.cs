@@ -131,6 +131,12 @@ namespace Nucleus.Integrations.EOS
         public ConnectionRequestCheckHandler? ConnectionRequestCheck;
 
         /// <summary>
+        /// True when the client's last connect over EOS ended because the host closed it before it opened.
+        /// </summary>
+        /// <remarks>False when the transport holds no client socket.</remarks>
+        internal bool IsLastConnectRefused => ClientSocket is not null && ClientSocket.IsLastConnectRefused;
+
+        /// <summary>
         /// The provider behind <see cref="PlatformProvider"/>, held so its <see cref="IEosPlatformProvider.Releasing"/> subscription moves with it.
         /// </summary>
         private IEosPlatformProvider? _platformProvider;
@@ -155,7 +161,7 @@ namespace Nucleus.Integrations.EOS
 
         /// <inheritdoc/>
         /// <remarks>An EOS link always crosses a network, so the security checks stay on.</remarks>
-        public override bool IsLocalTransport() => false;
+        public override bool IsOfflineTransport() => false;
 
         /// <inheritdoc/>
         /// <remarks>The server half refuses connection requests past this many connected and accepted peers.</remarks>
@@ -188,7 +194,7 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>Call it on the network loop thread, which owns the state it reads.</remarks>
         public bool TryGetNetworkConnectionType(Connection connection, out NetworkConnectionType networkConnectionType)
         {
-            if (IsOwnClientConnection(connection))
+            if (IsLocalClientConnection(connection))
                 return ClientSocket.TryGetNetworkConnectionType(out networkConnectionType);
 
             return ServerSocket.TryGetNetworkConnectionType(connection, out networkConnectionType);
@@ -226,12 +232,6 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
-        /// True when the client's last connect over EOS ended because the host closed it before it opened.
-        /// </summary>
-        /// <remarks>False when the transport holds no client socket.</remarks>
-        internal bool IsLastConnectRefused => ClientSocket is not null && ClientSocket.IsLastConnectRefused;
-
-        /// <summary>
         /// Gets a task that completes with whether the client's current connect reached Connected.
         /// </summary>
         /// <returns>The connect's outcome, or a completed <see langword="false"/> task when the transport holds no client socket.</returns>
@@ -242,6 +242,25 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <param name="timeoutMilliseconds">The longest the next connect may take, used only when shorter than the configured timeout.</param>
         internal void SetNextClientConnectTimeout(uint timeoutMilliseconds) => ClientSocket?.SetNextConnectTimeout(timeoutMilliseconds);
+
+        /// <summary>
+        /// Raises <see cref="PeerConnectionClosed"/>, logging rather than throwing what a handler throws.
+        /// </summary>
+        /// <param name="connection">The link's Connection, or <see langword="null"/> when the peer never finished connecting.</param>
+        /// <param name="remoteUserId">The Product User ID of the peer the link was with.</param>
+        /// <param name="connectionClosedReason">Why the link closed.</param>
+        /// <remarks>Never stringifies <paramref name="remoteUserId"/>, which would call into the native EOS library; the sockets log what they need.</remarks>
+        internal void NotifyPeerConnectionClosed(Connection? connection, ProductUserId remoteUserId, ConnectionClosedReason connectionClosedReason)
+        {
+            try
+            {
+                PeerConnectionClosed?.Invoke(connection, remoteUserId, connectionClosedReason);
+            }
+            catch (Exception exception)
+            {
+                EosLog.LogError<EosTransport>(Settings.LogLevel, $"A [{nameof(PeerConnectionClosed)}] handler threw [{exception}].");
+            }
+        }
 
         /// <summary>
         /// Takes the P2P interface of the provider's platform as the provider becomes ready.
@@ -267,7 +286,7 @@ namespace Nucleus.Integrations.EOS
 
             try
             {
-                await ShutdownAsync();
+                await DeinitializeAsync();
             }
             catch (Exception exception)
             {
@@ -308,23 +327,5 @@ namespace Nucleus.Integrations.EOS
             }
         }
 
-        /// <summary>
-        /// Raises <see cref="PeerConnectionClosed"/>, logging rather than throwing what a handler throws.
-        /// </summary>
-        /// <param name="connection">The link's Connection, or <see langword="null"/> when the peer never finished connecting.</param>
-        /// <param name="remoteUserId">The Product User ID of the peer the link was with.</param>
-        /// <param name="connectionClosedReason">Why the link closed.</param>
-        /// <remarks>Never stringifies <paramref name="remoteUserId"/>, which would call into the native EOS library; the sockets log what they need.</remarks>
-        internal void NotifyPeerConnectionClosed(Connection? connection, ProductUserId remoteUserId, ConnectionClosedReason connectionClosedReason)
-        {
-            try
-            {
-                PeerConnectionClosed?.Invoke(connection, remoteUserId, connectionClosedReason);
-            }
-            catch (Exception exception)
-            {
-                EosLog.LogError<EosTransport>(Settings.LogLevel, $"A [{nameof(PeerConnectionClosed)}] handler threw [{exception}].");
-            }
-        }
     }
 }

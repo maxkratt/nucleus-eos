@@ -97,7 +97,7 @@ namespace Nucleus.Integrations.EOS.Unity
         private const ushort DefaultConnectingTimeoutSeconds = 30;
 
         /// <inheritdoc/>
-        public override async Task<Transport> AddToAsync(CoreManager coreManager)
+        public override async Task<Transport> AddTransportAsync(CoreManager coreManager)
         {
             EosTransport eosTransport = (EosTransport)await coreManager.TransportManager.AddTransportAsync<EosTransport>();
 

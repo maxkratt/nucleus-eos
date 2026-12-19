@@ -1,4 +1,5 @@
 #nullable enable annotations
+using System;
 using System.Threading.Tasks;
 using Epic.OnlineServices;
 using Nucleus.Connections;
@@ -25,7 +26,7 @@ namespace Nucleus.Integrations.EOS
         {
             get
             {
-                if (!IsHostingLinkUp)
+                if (!IsHosting)
                 {
                     _hostedCredential = string.Empty;
 
@@ -40,10 +41,22 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <inheritdoc/>
-        public bool IsHostingLinkUp => IsLinkUp(Invoker.Server);
+        public bool IsHosting => IsLocalStateConnected(NetworkRole.Server);
 
         /// <inheritdoc/>
-        public bool IsJoinedLinkUp => IsLinkUp(Invoker.Client);
+        public bool IsJoined => IsLocalStateConnected(NetworkRole.Client);
+
+        /// <summary>
+        /// Renamed to <see cref="IsHosting"/>.
+        /// </summary>
+        [Obsolete("IsHostingLinkUp was renamed to IsHosting; use IsHosting instead.")]
+        public bool IsHostingLinkUp => IsHosting;
+
+        /// <summary>
+        /// Renamed to <see cref="IsJoined"/>.
+        /// </summary>
+        [Obsolete("IsJoinedLinkUp was renamed to IsJoined; use IsJoined instead.")]
+        public bool IsJoinedLinkUp => IsJoined;
 
         /// <summary>
         /// The tag a session carried over EOS is filed under with a directory.
@@ -87,7 +100,7 @@ namespace Nucleus.Integrations.EOS
 
             _hostedCredential = string.Empty;
 
-            return await _eosTransport.ConnectAsync(Invoker.Server) is ConnectionStateChangeResult.Success ? SessionHostResult.Success : SessionHostResult.LocalFailure;
+            return await _eosTransport.ConnectAsync(NetworkRole.Server) is ConnectionStateChangeResult.Success ? SessionHostResult.Success : SessionHostResult.LocalFailure;
         }
 
         /// <inheritdoc/>
@@ -106,7 +119,7 @@ namespace Nucleus.Integrations.EOS
             await LeaveAsync();
 
             // While this peer's server runs, its client would pair with that server instead of the host it was sent to.
-            if (IsHostingLinkUp)
+            if (IsHosting)
             {
                 EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, "A join was asked for while this peer is hosting, so it was not tried.");
 
@@ -117,7 +130,7 @@ namespace Nucleus.Integrations.EOS
             _eosTransport.SetNextClientConnectTimeout(timeoutMilliseconds);
 
             // The connect returns at once with the client Connecting, and the receive pass settles it.
-            if (await _eosTransport.ConnectAsync(Invoker.Client) is not ConnectionStateChangeResult.Success)
+            if (await _eosTransport.ConnectAsync(NetworkRole.Client) is not ConnectionStateChangeResult.Success)
                 return SessionHostResult.LocalFailure;
 
             if (await _eosTransport.GetClientConnectOutcomeTask())
@@ -125,7 +138,7 @@ namespace Nucleus.Integrations.EOS
 
             /* Only a refusal is reported against the host. No answer may be this peer's own network failing, and the directory
              * notices a dead host by its missing heartbeat. */
-            return _eosTransport.IsLastConnectRefused ? SessionHostResult.CredentialUnreachable : SessionHostResult.LocalFailure;
+            return _eosTransport.IsLastConnectRefused ? SessionHostResult.CredentialRefused : SessionHostResult.LocalFailure;
         }
 
         /// <inheritdoc/>
@@ -134,22 +147,22 @@ namespace Nucleus.Integrations.EOS
             _hostedCredential = string.Empty;
 
             // A transport that has been shut down holds no sockets, and so nothing to stop.
-            if (_eosTransport.TryGetConnection(Invoker.Server, out Connection _))
-                await _eosTransport.DisconnectLocalConnectionAsync(Invoker.Server);
+            if (_eosTransport.TryGetLocalConnection(NetworkRole.Server, out Connection _))
+                await _eosTransport.DisconnectAsync(NetworkRole.Server);
         }
 
         /// <inheritdoc/>
         public async Task LeaveAsync()
         {
-            if (_eosTransport.TryGetConnection(Invoker.Client, out Connection _))
-                await _eosTransport.DisconnectLocalConnectionAsync(Invoker.Client);
+            if (_eosTransport.TryGetLocalConnection(NetworkRole.Client, out Connection _))
+                await _eosTransport.DisconnectAsync(NetworkRole.Client);
         }
 
         /// <summary>
         /// Returns whether one side of the transport is connected.
         /// </summary>
-        /// <param name="invoker">Which side to ask about.</param>
+        /// <param name="networkRole">Which side to ask about.</param>
         /// <returns><see langword="true"/> when that side is connected.</returns>
-        private bool IsLinkUp(Invoker invoker) => _eosTransport.TryGetConnection(invoker, out Connection connection) && connection.LocalState is LocalConnectionState.Connected;
+        private bool IsLocalStateConnected(NetworkRole networkRole) => _eosTransport.TryGetLocalConnection(networkRole, out Connection connection) && connection.LocalState is LocalConnectionState.Connected;
     }
 }

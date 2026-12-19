@@ -83,7 +83,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         private void Awake()
         {
-            CoreManager coreManager = NucleusUnity.BoundCoreManager;
+            CoreManager coreManager = NucleusUnity.CoreManager;
 
             if (coreManager is null || _eosNetworkTransport == null)
             {
@@ -118,7 +118,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         private void OnGUI()
         {
-            SampleGUI.BeginPanel(_guiSkin, PanelWidth, "QUICK START");
+            SampleGUI.StartPanel(_guiSkin, PanelWidth, "QUICK START");
 
             GUILayout.Label(_statusText);
             GUI.enabled = !_isBusy;
@@ -130,7 +130,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
 
             GUI.enabled = true;
 
-            SampleGUI.EndPanel();
+            SampleGUI.StopPanel();
         }
 
         /// <summary>

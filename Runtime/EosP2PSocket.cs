@@ -499,26 +499,6 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
-        /// Drops every packet queued with a peer on one socket and closes the connection there.
-        /// </summary>
-        /// <param name="remoteUserId">The Product User ID of the peer.</param>
-        /// <param name="socketId">The socket to close.</param>
-        private void CloseConnection(ProductUserId remoteUserId, SocketId socketId)
-        {
-            ClearPacketQueueOptions clearPacketQueueOptions = new() { LocalUserId = _localUserId, RemoteUserId = remoteUserId, SocketId = socketId };
-            Result result = _p2pInterface!.ClearPacketQueue(ref clearPacketQueueOptions);
-
-            if (result is not Result.Success)
-                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not clear the packet queue with [{remoteUserId}]: [{result}].");
-
-            CloseConnectionOptions closeConnectionOptions = new() { LocalUserId = _localUserId, RemoteUserId = remoteUserId, SocketId = socketId };
-            result = _p2pInterface.CloseConnection(ref closeConnectionOptions);
-
-            if (result is not Result.Success)
-                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not close the connection with [{remoteUserId}]: [{result}].");
-        }
-
-        /// <summary>
         /// Closes the connection with a peer, and queues its closure for the next receive pass as though EOS had reported it.
         /// </summary>
         /// <param name="remoteUserId">The Product User ID of the peer.</param>
@@ -869,17 +849,24 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
-        /// Reports that the EOS C# wrapper failed to forget a notification EOS itself has already removed.
+        /// Drops every packet queued with a peer on one socket and closes the connection there.
         /// </summary>
-        /// <param name="logLevel">The most detailed messages the transport logs.</param>
-        /// <param name="exception">What the wrapper threw.</param>
-        /// <remarks>
-        /// The wrapper removes the native notification first, then looks its own callback up by notification id in a static table, expecting exactly one.
-        /// With domain reload off that table outlives the platform while EOS restarts its ids, so an id can match a callback left from an earlier play session and the lookup throws.
-        /// The notification is gone either way, and the stale entry is never called, since EOS dispatches by client data, not by id, so the close continues.
-        /// </remarks>
-        private static void LogStaleCallbackTable(LoggerLevel logLevel, InvalidOperationException exception) =>
-            EosLog.LogWarning<EosP2PSocket>(logLevel, $"The EOS C# wrapper failed to forget a removed notification, which happens when its callback table outlives the platform with domain reload off: [{exception.Message}]. EOS removed the notification, so the close continues.");
+        /// <param name="remoteUserId">The Product User ID of the peer.</param>
+        /// <param name="socketId">The socket to close.</param>
+        private void CloseConnection(ProductUserId remoteUserId, SocketId socketId)
+        {
+            ClearPacketQueueOptions clearPacketQueueOptions = new() { LocalUserId = _localUserId, RemoteUserId = remoteUserId, SocketId = socketId };
+            Result result = _p2pInterface!.ClearPacketQueue(ref clearPacketQueueOptions);
+
+            if (result is not Result.Success)
+                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not clear the packet queue with [{remoteUserId}]: [{result}].");
+
+            CloseConnectionOptions closeConnectionOptions = new() { LocalUserId = _localUserId, RemoteUserId = remoteUserId, SocketId = socketId };
+            result = _p2pInterface.CloseConnection(ref closeConnectionOptions);
+
+            if (result is not Result.Success)
+                EosLog.LogWarning<EosP2PSocket>(_logLevel, $"EOS could not close the connection with [{remoteUserId}]: [{result}].");
+        }
 
         /// <summary>
         /// Accepts or requests a connection with a peer on a socket, making it the peer's current one.
@@ -955,25 +942,6 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
-        /// Copies part of a received packet into an array the engine may keep.
-        /// </summary>
-        /// <param name="packetBuffer">The array EOS wrote the packet into.</param>
-        /// <param name="offset">Where the copy starts.</param>
-        /// <param name="length">How many bytes to copy.</param>
-        /// <returns>The copy.</returns>
-        /// <remarks>Rented from <see cref="TrackedArrayPool{T0}"/>, because the engine returns the array behind an incoming packet to that pool once it has read it.</remarks>
-        private static ArraySegment<byte> CopyOfPacketBuffer(byte[] packetBuffer, int offset, int length)
-        {
-            /* At least one byte, so an empty payload still owns a real pooled array for the engine to return. */
-            byte[] payloadArray = TrackedArrayPool<byte>.Rent(Math.Max(1, length));
-
-            Buffer.BlockCopy(packetBuffer, offset, payloadArray, 0, length);
-
-            /* The pool may hand back a longer array than asked for, so the segment carries the length written. */
-            return new(payloadArray, 0, length);
-        }
-
-        /// <summary>
         /// Queues a connection request EOS raised.
         /// </summary>
         /// <param name="onIncomingConnectionRequestInfo">The request.</param>
@@ -1002,6 +970,38 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <param name="onRemoteConnectionClosedInfo">The connection.</param>
         private void OnConnectionClosed(ref OnRemoteConnectionClosedInfo onRemoteConnectionClosedInfo) => _peerEvents.Enqueue(new(PeerEventKind.ConnectionClosed, onRemoteConnectionClosedInfo.RemoteUserId, onRemoteConnectionClosedInfo.SocketId?.SocketName, onRemoteConnectionClosedInfo.Reason, NetworkConnectionType.NoConnection));
+
+        /// <summary>
+        /// Reports that the EOS C# wrapper failed to forget a notification EOS itself has already removed.
+        /// </summary>
+        /// <param name="logLevel">The most detailed messages the transport logs.</param>
+        /// <param name="exception">What the wrapper threw.</param>
+        /// <remarks>
+        /// The wrapper removes the native notification first, then looks its own callback up by notification id in a static table, expecting exactly one.
+        /// With domain reload off that table outlives the platform while EOS restarts its ids, so an id can match a callback left from an earlier play session and the lookup throws.
+        /// The notification is gone either way, and the stale entry is never called, since EOS dispatches by client data, not by id, so the close continues.
+        /// </remarks>
+        private static void LogStaleCallbackTable(LoggerLevel logLevel, InvalidOperationException exception) =>
+            EosLog.LogWarning<EosP2PSocket>(logLevel, $"The EOS C# wrapper failed to forget a removed notification, which happens when its callback table outlives the platform with domain reload off: [{exception.Message}]. EOS removed the notification, so the close continues.");
+
+        /// <summary>
+        /// Copies part of a received packet into an array the engine may keep.
+        /// </summary>
+        /// <param name="packetBuffer">The array EOS wrote the packet into.</param>
+        /// <param name="offset">Where the copy starts.</param>
+        /// <param name="length">How many bytes to copy.</param>
+        /// <returns>The copy.</returns>
+        /// <remarks>Rented from <see cref="TrackedArrayPool{T0}"/>, because the engine returns the array behind an incoming packet to that pool once it has read it.</remarks>
+        private static ArraySegment<byte> CopyOfPacketBuffer(byte[] packetBuffer, int offset, int length)
+        {
+            /* At least one byte, so an empty payload still owns a real pooled array for the engine to return. */
+            byte[] payloadArray = TrackedArrayPool<byte>.Rent(Math.Max(1, length));
+
+            Buffer.BlockCopy(packetBuffer, offset, payloadArray, 0, length);
+
+            /* The pool may hand back a longer array than asked for, so the segment carries the length written. */
+            return new(payloadArray, 0, length);
+        }
 
         /// <summary>
         /// One connection notification EOS raised, awaiting the receive pass.

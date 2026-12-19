@@ -7,7 +7,7 @@ It depends only on Epic's C# SDK. PlayEveryWare's EOS plugin is supported but op
 ## Requirements
 
 - Unity 6.5 (6000.5) or later.
-- Nucleus 0.6.0 or later, in `Assets/Nucleus`.
+- Nucleus 0.8.0 or later, in `Assets/Nucleus`.
 - The EOS C# SDK (`Epic.OnlineServices`). The transport is built against the one in PlayEveryWare's EOS plugin 6.2.0 (`com.playeveryware.eos`).
 
 ## Install

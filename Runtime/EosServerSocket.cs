@@ -39,7 +39,7 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <remarks>Swept once a frame through <see cref="SweepIdPools"/>, so it runs no timer of its own.</remarks>
         [PoolResettableMember]
-        private readonly DelayedUIntPool _idBySocketPool = new(isOwnTimerEnabled: false);
+        private readonly DelayedUInt32Pool _socketIdPool = new(isOwnTimerEnabled: false);
 
         /// <summary>
         /// The EOS side of this socket.
@@ -55,14 +55,14 @@ namespace Nucleus.Integrations.EOS
         private readonly Dictionary<ProductUserId, Connection> _connectionsByRemoteUserId = new();
 
         /// <summary>
-        /// The reverse, from each connected peer's Connection.IdBySocket to its Product User ID.
+        /// The reverse, from each connected peer's Connection.SocketId to its Product User ID.
         /// </summary>
         /// <remarks>
         /// Keyed by the per-socket id rather than by Connection.Id, which the engine sets only once it has registered the peer, after this map must already answer.
         /// Changed only in step with <see cref="_connectionsByRemoteUserId"/>.
         /// </remarks>
         [PoolResettableMember]
-        private readonly Dictionary<uint, ProductUserId> _remoteUserIdsByIdBySocket = new();
+        private readonly Dictionary<uint, ProductUserId> _remoteUserIdsBySocketId = new();
 
         /// <summary>
         /// The path each connected peer's EOS connection takes, keyed like <see cref="_connectionsByRemoteUserId"/>.
@@ -107,14 +107,14 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <remarks>Borrowed from the client socket, which alone returns it to its pool, so it is released rather than pooled.</remarks>
         [PoolResettableMember]
-        private Connection? _loopbackConnection;
+        private Connection? _pairedClientConnection;
 
         /// <summary>
         /// The socket id this peer's own client was admitted with, or <see cref="Connection.UnsetId"/> while it is not paired.
         /// </summary>
         /// <remarks>Kept apart, because its Connection is the client socket's, which was not initialized with it.</remarks>
         [PoolResettableMember]
-        private uint _loopbackIdBySocket = Connection.UnsetId;
+        private uint _pairedClientSocketId = Connection.UnsetId;
 
         /// <summary>
         /// The most detailed messages the transport logs, read from the transport's settings.
@@ -127,6 +127,10 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <remarks>EOS reports neither delivery nor an acknowledgment, so this is a fixed allowance for a relayed round trip rather than a measured one.</remarks>
         private const long KickCloseDelaySeconds = 3;
+        /// <summary>
+        /// How long a departed client's socket id is held before it is given out again, in minutes.
+        /// </summary>
+        private const double IdReturnMinutes = 5d;
 
         /// <inheritdoc/>
         public override void Initialize(Transport transport)
@@ -135,10 +139,8 @@ namespace Nucleus.Integrations.EOS
 
             InitializeConnection();
 
-            LocalConnectionStateChanged += OnLocalConnectionStateChanged;
-
-            _idBySocketPool.OnRent();
-            _idBySocketPool.Initialize(firstRentedValue: Connection.UnsetId + 1);
+            _socketIdPool.OnRent();
+            _socketIdPool.Initialize(IdReturnMinutes, firstRentedValue: Connection.UnsetId + 1);
         }
 
         /// <summary>
@@ -150,9 +152,9 @@ namespace Nucleus.Integrations.EOS
         /// The server sees its own client arrive as any other, so authentication and spawning treat it alike. It skips the connection cap and <see cref="EosTransport.ConnectionRequestCheck"/>, since it never crosses EOS.
         /// The pairing is recorded before the engine hears of the client, because admitting it runs its authentication synchronously, and the reply that admits it is sent from there.
         /// </remarks>
-        internal bool TryPairLoopbackClient(ProductUserId localUserId)
+        internal bool TryPairLocalClient(ProductUserId localUserId)
         {
-            if (!_idBySocketPool.EnsureRent(out uint idBySocket))
+            if (!_socketIdPool.EnsureRent(out uint socketId))
             {
                 EosLog.LogWarning<EosServerSocket>(_logLevel, "The host's own client was refused: the server has no socket id to give it.");
 
@@ -162,22 +164,22 @@ namespace Nucleus.Integrations.EOS
             Connection connection = ((EosTransport)Transport).ClientSocket.Connection;
             connection.SetRemoteAddress(localUserId.ToString());
 
-            _loopbackConnection = connection;
-            _loopbackIdBySocket = idBySocket;
+            _pairedClientConnection = connection;
+            _pairedClientSocketId = socketId;
 
-            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(idBySocket, connection);
+            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(socketId, connection);
 
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
                 return true;
 
             EosLog.LogError<EosServerSocket>(_logLevel, $"The host's own client could not be registered: [{connectionStateChangeResult}].");
 
-            _loopbackConnection = null;
-            _loopbackIdBySocket = Connection.UnsetId;
-            _idBySocketPool.ReturnUnsafe(idBySocket);
+            _pairedClientConnection = null;
+            _pairedClientSocketId = Connection.UnsetId;
+            _socketIdPool.ReturnUnsafe(socketId);
 
             /* Borrowed from the client socket, which alone returns it to the pool, so it is released rather than pooled. */
-            connection.ReleaseServerRole();
+            connection.ReleaseRosterEntry();
 
             return false;
         }
@@ -186,19 +188,19 @@ namespace Nucleus.Integrations.EOS
         /// Tells the engine this peer's own client has left the server, if it was paired.
         /// </summary>
         /// <remarks>Called while the client link's Connection still names its roster entry, before the client socket walks its link down. Never raises <see cref="EosTransport.PeerConnectionClosed"/>.</remarks>
-        internal void UnpairLoopbackClient()
+        internal void UnpairLocalClient()
         {
-            if (_loopbackConnection is null)
+            if (_pairedClientConnection is null)
                 return;
 
-            Connection connection = _loopbackConnection;
-            uint idBySocket = _loopbackIdBySocket;
+            Connection connection = _pairedClientConnection;
+            uint socketId = _pairedClientSocketId;
 
-            _loopbackConnection = null;
-            _loopbackIdBySocket = Connection.UnsetId;
+            _pairedClientConnection = null;
+            _pairedClientSocketId = Connection.UnsetId;
 
-            ClearCollection(IncomingPackets);
-            _idBySocketPool.Return(idBySocket, canCheckDelayedValues: false);
+            ReturnPackets(IncomingPackets);
+            _socketIdPool.Return(socketId, canCheckDelayedValues: false);
 
             SetRemoteConnectionStateAsDisconnected(connection);
         }
@@ -208,12 +210,12 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <param name="outgoingPacket">The client's packet. Its payload is copied, so the caller hands it back to the engine.</param>
         /// <returns><see langword="true"/> when the client is paired and the packet was taken.</returns>
-        internal bool TryEnqueueLoopbackPacket(OutgoingPacket outgoingPacket)
+        internal bool TryReceiveLocalPacket(OutgoingPacket outgoingPacket)
         {
-            if (_loopbackConnection is null)
+            if (_pairedClientConnection is null)
                 return false;
 
-            IncomingPackets.Enqueue(new(CopyIntoOwnedPayload(outgoingPacket.Payload, out _), outgoingPacket.Channel, _loopbackConnection));
+            IncomingPackets.Enqueue(new(CopyIntoOwnedPayload(outgoingPacket.Payload, out _), outgoingPacket.Channel, _pairedClientConnection));
 
             return true;
         }
@@ -226,7 +228,7 @@ namespace Nucleus.Integrations.EOS
         /// <returns><see langword="false"/> for the host's own client, which never crosses EOS, and for a Connection this server holds no established link for.</returns>
         internal bool TryGetNetworkConnectionType(Connection connection, out NetworkConnectionType networkConnectionType)
         {
-            if (connection is not null && !ReferenceEquals(connection, _loopbackConnection) && _remoteUserIdsByIdBySocket.TryGetValue(connection.IdBySocket, out ProductUserId remoteUserId))
+            if (connection is not null && !ReferenceEquals(connection, _pairedClientConnection) && _remoteUserIdsBySocketId.TryGetValue(connection.SocketId, out ProductUserId remoteUserId))
                 return _networkConnectionTypesByRemoteUserId.TryGetValue(remoteUserId, out networkConnectionType);
 
             networkConnectionType = NetworkConnectionType.NoConnection;
@@ -238,7 +240,7 @@ namespace Nucleus.Integrations.EOS
         /// Rents a fresh Connection for this socket unless the server is running.
         /// </summary>
         /// <remarks>A pure client attributes inbound packets to this socket's Connection, so a new client link needs it clean too; a running server keeps its own, which still describes the server.</remarks>
-        internal void RecycleConnectionUnlessListening()
+        internal void RecycleStandInUnlessHosting()
         {
             if (!IsListening)
                 RecycleConnection();
@@ -279,10 +281,10 @@ namespace Nucleus.Integrations.EOS
 
             eosTransport.QueryNatTypeIfUnknown();
 
-            if (!TryDriveLocalStateTo(Invoker.Server, LocalConnectionState.Connected))
+            if (!TryDriveLocalStateTo(NetworkRole.Server, LocalConnectionState.Connected))
             {
                 _p2pSocket.Close();
-                TransportManager.ChangeLocalConnectionState(Invoker.Server, LocalConnectionState.Disconnected, Connection);
+                TransportManager.SetLocalConnectionState(NetworkRole.Server, LocalConnectionState.Disconnected, Connection);
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
@@ -300,8 +302,8 @@ namespace Nucleus.Integrations.EOS
                 return GetResultTask(ConnectionStateChangeResult.AlreadyInState);
 
             /* A host's own client loses its server with it, as it would over a socket. */
-            if (_loopbackConnection is not null)
-                ((EosTransport)Transport).ClientSocket.TryStopLoopback();
+            if (_pairedClientConnection is not null)
+                ((EosTransport)Transport).ClientSocket.TryDisconnectLocallyPaired();
 
             foreach (ProductUserId remoteUserId in _connectionsByRemoteUserId.Keys)
                 _p2pSocket.CloseConnection(remoteUserId);
@@ -322,7 +324,7 @@ namespace Nucleus.Integrations.EOS
             if (TransportManager is null)
                 return GetResultTask(ConnectionStateChangeResult.Success);
 
-            return GetResultTask(TryDriveLocalStateTo(Invoker.Server, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError);
+            return GetResultTask(TryDriveLocalStateTo(NetworkRole.Server, LocalConnectionState.Disconnected) ? ConnectionStateChangeResult.Success : ConnectionStateChangeResult.UnspecifiedError);
         }
 
         /// <inheritdoc/>
@@ -331,14 +333,14 @@ namespace Nucleus.Integrations.EOS
             if (State is not LocalConnectionState.Connected)
                 return GetResultTask(ConnectionStateChangeResult.InvalidSocketState);
 
-            if (connection is not null && ReferenceEquals(connection, _loopbackConnection))
+            if (connection is not null && ReferenceEquals(connection, _pairedClientConnection))
             {
-                DropLoopbackClient();
+                DropPairedClient();
 
                 return GetResultTask(ConnectionStateChangeResult.Success);
             }
 
-            if (connection is null || !_remoteUserIdsByIdBySocket.TryGetValue(connection.IdBySocket, out ProductUserId remoteUserId))
+            if (connection is null || !_remoteUserIdsBySocketId.TryGetValue(connection.SocketId, out ProductUserId remoteUserId))
                 return GetResultTask(ConnectionStateChangeResult.InvalidConnection);
 
             _p2pSocket.CloseConnection(remoteUserId);
@@ -357,14 +359,14 @@ namespace Nucleus.Integrations.EOS
             if (State is not LocalConnectionState.Connected)
                 return GetResultTask(ConnectionStateChangeResult.InvalidSocketState);
 
-            if (connection is not null && ReferenceEquals(connection, _loopbackConnection))
+            if (connection is not null && ReferenceEquals(connection, _pairedClientConnection))
             {
-                DropLoopbackClient();
+                DropPairedClient();
 
                 return GetResultTask(ConnectionStateChangeResult.Success);
             }
 
-            if (connection is null || !_remoteUserIdsByIdBySocket.TryGetValue(connection.IdBySocket, out ProductUserId remoteUserId))
+            if (connection is null || !_remoteUserIdsBySocketId.TryGetValue(connection.SocketId, out ProductUserId remoteUserId))
                 return GetResultTask(ConnectionStateChangeResult.InvalidConnection);
 
             _closeDeadlineTimestampsByKickedRemoteUserId[remoteUserId] = Stopwatch.GetTimestamp() + KickCloseDelaySeconds * Stopwatch.Frequency;
@@ -377,30 +379,30 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>A reliable payload that failed part way closes the peer's connection, because the peer would otherwise join its first pieces to the next payload.</remarks>
         protected override void SendPacket(OutgoingPacket outgoingPacket)
         {
-            /* Checked before the id lookup: the borrowed Connection's IdBySocket can collide with a remote peer's. */
-            if (State is LocalConnectionState.Connected && _loopbackConnection is not null && ReferenceEquals(outgoingPacket.Receiver, _loopbackConnection))
+            /* Checked before the id lookup: the borrowed Connection's SocketId can collide with a remote peer's. */
+            if (State is LocalConnectionState.Connected && _pairedClientConnection is not null && ReferenceEquals(outgoingPacket.Receiver, _pairedClientConnection))
             {
-                ((EosTransport)Transport).ClientSocket.EnqueueLoopbackPacket(new(CopyIntoOwnedPayload(outgoingPacket.Payload, out _), outgoingPacket.Channel, Connection));
-                Managers.Transports.TransportManager.PacketOffloaded(outgoingPacket);
+                ((EosTransport)Transport).ClientSocket.EnqueueLocalPacket(new(CopyIntoOwnedPayload(outgoingPacket.Payload, out _), outgoingPacket.Channel, Connection));
+                Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
 
                 return;
             }
 
-            if (State is not LocalConnectionState.Connected || outgoingPacket.Receiver is null || !_remoteUserIdsByIdBySocket.TryGetValue(outgoingPacket.Receiver.IdBySocket, out ProductUserId remoteUserId))
+            if (State is not LocalConnectionState.Connected || outgoingPacket.Receiver is null || !_remoteUserIdsBySocketId.TryGetValue(outgoingPacket.Receiver.SocketId, out ProductUserId remoteUserId))
             {
-                Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+                Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
 
                 return;
             }
 
             if (_p2pSocket.TrySendPacket(remoteUserId, outgoingPacket.Channel, outgoingPacket.Payload, out bool isReliableStreamBroken))
             {
-                Managers.Transports.TransportManager.PacketOffloaded(outgoingPacket);
+                Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
 
                 return;
             }
 
-            Managers.Transports.TransportManager.PacketFailed(outgoingPacket);
+            Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
 
             if (isReliableStreamBroken)
             {
@@ -476,7 +478,7 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <inheritdoc/>
-        protected override void SweepIdPools() => _idBySocketPool.Sweep();
+        protected override void SweepIdPools() => _socketIdPool.Sweep();
 
         /// <summary>
         /// Tells whether a notification concerns the peer's current session.
@@ -485,6 +487,19 @@ namespace Nucleus.Integrations.EOS
         /// <returns>True when it came on the peer's current socket, or is a closure with no socket name, which only this transport's own reports can be.</returns>
         private bool IsCurrentSessionEvent(EosP2PSocket.PeerEvent peerEvent) =>
             (peerEvent.Kind is EosP2PSocket.PeerEventKind.ConnectionClosed && peerEvent.SocketName is null) || _p2pSocket.IsCurrentSocket(peerEvent.RemoteUserId, peerEvent.SocketName);
+
+        /// <inheritdoc/>
+        /// <remarks>Unpairs this peer's own client when its link drops by any path other than this transport's own, such as the engine walking it down. Heard while the client link's Connection still names its roster entry, so the server can still release it. A drop this transport makes itself has already unpaired, and finds nothing here.</remarks>
+        protected override void OnLocalClientLinkStateChanged(Connection connection, LocalConnectionState localConnectionState)
+        {
+            if (localConnectionState is not LocalConnectionState.Disconnected)
+                return;
+
+            if (_pairedClientConnection is null || !ReferenceEquals(connection, _pairedClientConnection))
+                return;
+
+            DropPairedClient();
+        }
 
         /// <summary>
         /// Accepts a connection request made on a client session socket, or refuses it when the server is full or <see cref="EosTransport.ConnectionRequestCheck"/> says no.
@@ -524,7 +539,7 @@ namespace Nucleus.Integrations.EOS
 
             uint maximumConnections = Transport.ServerConfiguration.MaximumConnections;
 
-            if (maximumConnections is not ServerConfiguration.UnsetMaximumConnections && (uint)(_connectionsByRemoteUserId.Count + _acceptedRemoteUserIds.Count + (_loopbackConnection is null ? 0 : 1)) >= maximumConnections)
+            if (maximumConnections is not ServerConfiguration.UnsetMaximumConnections && (uint)(_connectionsByRemoteUserId.Count + _acceptedRemoteUserIds.Count + (_pairedClientConnection is null ? 0 : 1)) >= maximumConnections)
             {
                 EosLog.LogInformation<EosServerSocket>(_logLevel, $"Refused a connection request from [{remoteUserId}] because the server already holds [{maximumConnections}] connections.");
                 _p2pSocket.RefuseConnection(remoteUserId, socketName!);
@@ -602,7 +617,7 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>The peer is mapped before it is registered, so the engine's connect handlers can already send to it.</remarks>
         private bool TryRegisterConnection(ProductUserId remoteUserId, NetworkConnectionType networkConnectionType)
         {
-            if (!_idBySocketPool.EnsureRent(out uint idBySocket))
+            if (!_socketIdPool.EnsureRent(out uint socketId))
             {
                 EosLog.LogError<EosServerSocket>(_logLevel, $"No id could be rented for [{remoteUserId}]. Closing its connection.");
                 _p2pSocket.CloseConnection(remoteUserId);
@@ -611,13 +626,13 @@ namespace Nucleus.Integrations.EOS
             }
 
             Connection connection = ResettableObjectPool<Connection>.Rent();
-            connection.Initialize(idBySocket, isEmulated: false, Transport, remoteAddress: remoteUserId.ToString());
+            connection.Initialize(socketId, isEmulated: false, Transport, remoteAddress: remoteUserId.ToString());
 
             _connectionsByRemoteUserId[remoteUserId] = connection;
-            _remoteUserIdsByIdBySocket[idBySocket] = remoteUserId;
+            _remoteUserIdsBySocketId[socketId] = remoteUserId;
             _networkConnectionTypesByRemoteUserId[remoteUserId] = networkConnectionType;
 
-            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(idBySocket, connection);
+            ConnectionStateChangeResult connectionStateChangeResult = TransportManager.SetRemoteConnectionStateAsConnected(socketId, connection);
 
             if (connectionStateChangeResult is ConnectionStateChangeResult.Success)
                 return true;
@@ -625,9 +640,9 @@ namespace Nucleus.Integrations.EOS
             EosLog.LogError<EosServerSocket>(_logLevel, $"The connected peer [{remoteUserId}] could not be registered: [{connectionStateChangeResult}].");
 
             _connectionsByRemoteUserId.Remove(remoteUserId);
-            _remoteUserIdsByIdBySocket.Remove(idBySocket);
+            _remoteUserIdsBySocketId.Remove(socketId);
             _networkConnectionTypesByRemoteUserId.Remove(remoteUserId);
-            _idBySocketPool.ReturnUnsafe(idBySocket);
+            _socketIdPool.ReturnUnsafe(socketId);
             ResettableObjectPool<Connection>.Return(connection);
 
             _p2pSocket.CloseConnection(remoteUserId);
@@ -697,12 +712,12 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>The engine is told last: it returns the Connection to its pool, and a departure handler can return this socket.</remarks>
         private void NotifyDisconnected(Connection connection, ProductUserId remoteUserId)
         {
-            uint idBySocket = connection.IdBySocket;
+            uint socketId = connection.SocketId;
 
             _connectionsByRemoteUserId.Remove(remoteUserId);
-            _remoteUserIdsByIdBySocket.Remove(idBySocket);
+            _remoteUserIdsBySocketId.Remove(socketId);
             _networkConnectionTypesByRemoteUserId.Remove(remoteUserId);
-            _idBySocketPool.Return(idBySocket, canCheckDelayedValues: false);
+            _socketIdPool.Return(socketId, canCheckDelayedValues: false);
 
             SetRemoteConnectionStateAsDisconnected(connection);
         }
@@ -743,11 +758,11 @@ namespace Nucleus.Integrations.EOS
             foreach (KeyValuePair<ProductUserId, Connection> connectionByRemoteUserId in _connectionsByRemoteUserId)
             {
                 departingConnections.Add(connectionByRemoteUserId.Value);
-                _idBySocketPool.Return(connectionByRemoteUserId.Value.IdBySocket, canCheckDelayedValues: false);
+                _socketIdPool.Return(connectionByRemoteUserId.Value.SocketId, canCheckDelayedValues: false);
             }
 
             _connectionsByRemoteUserId.Clear();
-            _remoteUserIdsByIdBySocket.Clear();
+            _remoteUserIdsBySocketId.Clear();
             _networkConnectionTypesByRemoteUserId.Clear();
 
             foreach (Connection departingConnection in departingConnections)
@@ -766,28 +781,10 @@ namespace Nucleus.Integrations.EOS
         /// Drops this peer's own client from the server, telling the client its server dropped it.
         /// </summary>
         /// <remarks>The client's link is dropped once the packets the server already handed over, a kick's reason among them, have dispatched.</remarks>
-        private void DropLoopbackClient()
+        private void DropPairedClient()
         {
-            ((EosTransport)Transport).ClientSocket.OnLoopbackDropped();
-            UnpairLoopbackClient();
-        }
-
-        /// <summary>
-        /// Unpairs this peer's own client when its link drops by any path other than this transport's own, such as the engine walking it down.
-        /// </summary>
-        /// <param name="connectionStateChange">The change.</param>
-        /// <param name="localConnectionState">The state the role moved to.</param>
-        /// <param name="isServerStarted">True when this peer's server is running.</param>
-        /// <remarks>Heard while the client link's Connection still names its roster entry, so the server can still release it. A drop this transport makes itself has already unpaired, and finds nothing here.</remarks>
-        private void OnLocalConnectionStateChanged(ConnectionStateChange connectionStateChange, LocalConnectionState localConnectionState, bool isServerStarted)
-        {
-            if (connectionStateChange.Invoker is not Invoker.Client || localConnectionState is not LocalConnectionState.Disconnected)
-                return;
-
-            if (_loopbackConnection is null || !ReferenceEquals(connectionStateChange.Connection, _loopbackConnection))
-                return;
-
-            DropLoopbackClient();
+            ((EosTransport)Transport).ClientSocket.NotifyLocalPairingStopped();
+            UnpairLocalClient();
         }
 
         /// <inheritdoc/>
@@ -797,23 +794,20 @@ namespace Nucleus.Integrations.EOS
         /// </remarks>
         public override void OnReturn()
         {
-            if (TransportManager is not null)
-                LocalConnectionStateChanged -= OnLocalConnectionStateChanged;
-
             _p2pSocket.Close();
-            _idBySocketPool.OnReturn();
+            _socketIdPool.OnReturn();
 
             _connectionsByRemoteUserId.Clear();
-            _remoteUserIdsByIdBySocket.Clear();
+            _remoteUserIdsBySocketId.Clear();
             _networkConnectionTypesByRemoteUserId.Clear();
             _acceptedRemoteUserIds.Clear();
             _closeDeadlineTimestampsByKickedRemoteUserId.Clear();
             _closedPeerEvents.Clear();
             _expiredKickedRemoteUserIds.Clear();
-            ClearCollection(IncomingPackets);
+            ReturnPackets(IncomingPackets);
 
-            _loopbackConnection = null;
-            _loopbackIdBySocket = Connection.UnsetId;
+            _pairedClientConnection = null;
+            _pairedClientSocketId = Connection.UnsetId;
 
             base.OnReturn();
         }

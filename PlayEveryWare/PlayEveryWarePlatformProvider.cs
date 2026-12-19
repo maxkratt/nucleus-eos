@@ -100,7 +100,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </remarks>
         public Task<Result> LoginWithDeviceIdAsync(string displayName)
         {
-            if (!TryBeginLogin(out Result result))
+            if (!TryStartLogin(out Result result))
                 return Task.FromResult(result);
 
             return FinishLoginAsync(LoginWithDeviceIdStepsAsync(displayName));
@@ -116,7 +116,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </remarks>
         public Task<Result> LoginWithEpicAccountAsync()
         {
-            if (!TryBeginLogin(out Result result))
+            if (!TryStartLogin(out Result result))
                 return Task.FromResult(result);
 
             return FinishLoginAsync(LoginWithEpicAccountStepsAsync());
@@ -135,7 +135,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </remarks>
         public Task<Result> LoginWithDevAuthAsync(string host, string credentialName)
         {
-            if (!TryBeginLogin(out Result result))
+            if (!TryStartLogin(out Result result))
                 return Task.FromResult(result);
 
             return FinishLoginAsync(LoginWithDevAuthStepsAsync(host, credentialName));
@@ -155,7 +155,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </remarks>
         public Task<Result> LoginWithExternalTokenAsync(ExternalCredentialType externalCredentialType, string token, string? displayName = null)
         {
-            if (!TryBeginLogin(out Result result))
+            if (!TryStartLogin(out Result result))
                 return Task.FromResult(result);
 
             LoginOptions loginOptions = new()
@@ -210,7 +210,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </summary>
         /// <param name="result">The result to report when no login starts.</param>
         /// <returns><see langword="true"/> when a login has started; <see langword="false"/> when <paramref name="result"/> holds the outcome instead.</returns>
-        private bool TryBeginLogin(out Result result)
+        private bool TryStartLogin(out Result result)
         {
             if (PlatformInterface is null)
             {
@@ -247,7 +247,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// <returns>The result of the login, or <see cref="Result.TimedOut"/>.</returns>
         private async Task<Result> FinishLoginAsync(Task<Result> loginTask)
         {
-            _ = EndLoginAsync(loginTask);
+            _ = CompleteLoginAsync(loginTask);
 
             if (LoginTimeoutSeconds > UnsetLoginTimeoutSeconds)
             {
@@ -269,7 +269,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </summary>
         /// <param name="loginTask">The running login.</param>
         /// <remarks>A timed out login is still in flight in EOS, so a second one started beside it could open a second account portal or race it to create the user.</remarks>
-        private async Task EndLoginAsync(Task<Result> loginTask)
+        private async Task CompleteLoginAsync(Task<Result> loginTask)
         {
             try
             {

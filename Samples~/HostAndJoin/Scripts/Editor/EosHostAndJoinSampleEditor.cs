@@ -33,7 +33,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin.Editor
             EditorGUILayout.LabelField("Payload test", EditorStyles.boldLabel);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_payloadByteCount"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_burstPayloadCount"));
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("_outgoingQueueMaximumKibibytes"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_outgoingQueueMaximumKilobytes"));
 
             serializedObject.ApplyModifiedProperties();
         }

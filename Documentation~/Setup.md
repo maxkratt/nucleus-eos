@@ -94,7 +94,7 @@ Host migration keeps a session alive when its host leaves or crashes: a remainin
 3. Log every player in to the same EOS product before it hosts or joins, since any of them may become the host.
 4. Host and join as in [The transport](#3-the-transport). A server opens its session once it is running, and each client is told which session it is in when it authenticates.
 
-`SessionId` identifies the session. A player that has it can call `JoinSessionAsync(sessionId)` to join whoever hosts now, without the host's Product User ID, once the transport has been added. `TrySurrenderHostingSession` hands the session to another player without leaving it.
+`SessionId` identifies the session. A player that has it can call `JoinSessionAsync(sessionId)` to join whoever hosts now, without the host's Product User ID, once the transport has been added. `TrySurrenderHosting` hands the session to another player without leaving it.
 
 To react to a handover, derive from `EosHostMigration` and override `OnPromoting`, `OnPromoted`, `OnRejoined`, `OnAbandoned` or `OnSessionOpenFailed`.
 

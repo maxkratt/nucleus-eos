@@ -1,5 +1,11 @@
 # Changelog
 
+## Nucleus EOS 0.4.1
+- Requires Nucleus 0.8.0, and follows its renames: the transport overrides `OnLocalClientLinkStateChanged` and reads `NetworkRole`, `Connection.SocketId` and `DelayedUInt32Pool`.
+- `EosSessionHost.IsHostingLinkUp` and `IsJoinedLinkUp` are now `IsHosting` and `IsJoined`. The old names still work, marked obsolete.
+- Host and Join sample: the outgoing queue limit field is now `_outgoingQueueMaximumKilobytes`; scenes keep their value.
+- Samples: `SampleGUI.BeginPanel` and `EndPanel` are now `StartPanel` and `StopPanel`.
+
 ## Nucleus EOS 0.4.0
 
 Hosts and clients must both run this version, because the socket names and the reliable packet format changed.

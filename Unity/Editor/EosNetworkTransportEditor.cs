@@ -47,9 +47,9 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// </summary>
         private string _queuesRowText = string.Empty;
         /// <summary>
-        /// The bytes in one kibibyte, the unit the packet queue limits are entered in.
+        /// The bytes in one kilobyte (1,024 bytes), the unit the packet queue limits are entered in.
         /// </summary>
-        private const ulong KibibyteBytes = 1024UL;
+        private const ulong KilobyteBytes = 1024UL;
         /// <summary>
         /// The session key prefix that records whether each section is expanded, followed by the section's title.
         /// </summary>
@@ -107,7 +107,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// </summary>
         private void OnEnable()
         {
-            RefreshRuntime();
+            RefreshServerRow();
 
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             EditorApplication.update += OnRuntimeRefreshDue;
@@ -128,7 +128,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// <param name="playModeStateChange">The change.</param>
         private void OnPlayModeStateChanged(PlayModeStateChange playModeStateChange)
         {
-            RefreshRuntime();
+            RefreshServerRow();
             Repaint();
         }
 
@@ -146,7 +146,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
 
             _nextRuntimeRefreshTime = EditorApplication.timeSinceStartup + RuntimeRefreshIntervalSeconds;
 
-            RefreshRuntime();
+            RefreshServerRow();
             Repaint();
         }
 
@@ -154,7 +154,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// Reads the live rows: this peer's Product User ID while its server runs, the link's path, the players' paths and the packet queues.
         /// </summary>
         /// <remarks>Read on the main thread, which ticks the EOS platform and runs the network loop in Unity.</remarks>
-        private void RefreshRuntime()
+        private void RefreshServerRow()
         {
             _hostIdRowText = string.Empty;
             _linkRowText = string.Empty;
@@ -291,8 +291,8 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
             {
                 EditorGUILayout.PropertyField(logLevelSerializedProperty);
                 DrawPropertyFieldWithUnit(connectingTimeoutSecondsSerializedProperty, "Connecting Timeout", "s");
-                DrawKibibyteField(incomingPacketQueueMaximumBytesSerializedProperty, "Incoming Queue Limit", "KiB");
-                DrawKibibyteField(outgoingPacketQueueMaximumBytesSerializedProperty, "Outgoing Queue Limit", "KiB");
+                DrawKilobyteField(incomingPacketQueueMaximumBytesSerializedProperty, "Incoming Queue Limit", "KiB");
+                DrawKilobyteField(outgoingPacketQueueMaximumBytesSerializedProperty, "Outgoing Queue Limit", "KiB");
             }
 
             EditorGUILayout.HelpBox("A queue limit of 0 is unlimited. A reliable send that does not fit the outgoing queue closes that player's connection.", MessageType.None);
@@ -388,12 +388,12 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         }
 
         /// <summary>
-        /// Draws a byte count entered in kibibytes, with its unit at the right of the field.
+        /// Draws a byte count entered in kilobytes, with its unit at the right of the field.
         /// </summary>
         /// <param name="bytesSerializedProperty">The <see cref="ulong"/> property holding the count in bytes.</param>
         /// <param name="label">The label, used in place of the property's name.</param>
         /// <param name="unit">The unit, such as "KiB".</param>
-        private static void DrawKibibyteField(SerializedProperty bytesSerializedProperty, string label, string unit)
+        private static void DrawKilobyteField(SerializedProperty bytesSerializedProperty, string label, string unit)
         {
             Rect rowRect = EditorGUILayout.GetControlRect();
 
@@ -402,12 +402,12 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
                 EditorGUI.BeginChangeCheck();
                 EditorGUI.showMixedValue = bytesSerializedProperty.hasMultipleDifferentValues;
 
-                long kibibytes = EditorGUI.LongField(rowRect, propertyScope.content, (long)(bytesSerializedProperty.ulongValue / KibibyteBytes));
+                long kilobytes = EditorGUI.LongField(rowRect, propertyScope.content, (long)(bytesSerializedProperty.ulongValue / KilobyteBytes));
 
                 EditorGUI.showMixedValue = false;
 
                 if (EditorGUI.EndChangeCheck())
-                    bytesSerializedProperty.ulongValue = (ulong)Math.Clamp(kibibytes, 0L, long.MaxValue / (long)KibibyteBytes) * KibibyteBytes;
+                    bytesSerializedProperty.ulongValue = (ulong)Math.Clamp(kilobytes, 0L, long.MaxValue / (long)KilobyteBytes) * KilobyteBytes;
             }
 
             DrawUnit(rowRect, unit);

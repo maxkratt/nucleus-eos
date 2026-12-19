@@ -133,7 +133,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// </summary>
         private void Awake()
         {
-            CoreManager coreManager = NucleusUnity.BoundCoreManager;
+            CoreManager coreManager = NucleusUnity.CoreManager;
 
             if (coreManager is null || _eosNetworkTransport == null || _eosHostMigration == null || _avatarPrefab == null || _orbiterPrefab == null)
             {
@@ -151,7 +151,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
 
             _platformProvider = new();
 
-            if (!_serverManager.IsHostMigrationAvailable)
+            if (!_serverManager.IsHostMigrationAvailableInEdition)
                 AddEventLine("Host migration needs Nucleus Pro, so hosting and joining will fail.");
         }
 
@@ -160,7 +160,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// </summary>
         private void OnGUI()
         {
-            SampleGUI.BeginPanel(_guiSkin, PanelWidth, "HOST MIGRATION");
+            SampleGUI.StartPanel(_guiSkin, PanelWidth, "HOST MIGRATION");
 
             GUI.enabled = !_isBusy;
 
@@ -178,7 +178,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
             foreach (string eventLine in _eventLines)
                 GUILayout.Label(eventLine);
 
-            SampleGUI.EndPanel();
+            SampleGUI.StopPanel();
         }
 
         /// <summary>
@@ -220,7 +220,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
                 GUIUtility.systemCopyBuffer = _eosHostMigration.SessionId.ToString();
 
             if (_isHosting && GUILayout.Button("Hand over hosting"))
-                AddEventLine(_eosHostMigration.TrySurrenderHostingSession() ? "Handing the session over..." : "The session could not be handed over.");
+                AddEventLine(_eosHostMigration.TrySurrenderHosting() ? "Handing the session over..." : "The session could not be handed over.");
 
             GUILayout.Label("Move with WASD or the arrow keys. Close the host to see another player take over.");
         }
@@ -250,7 +250,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
 
             await PrepareTransportAsync();
 
-            _isInSession = await _eosHostMigration.StartHostingSessionAsync();
+            _isInSession = await _eosHostMigration.TryStartHostingAsync();
             _isBusy = false;
 
             if (this == null)
@@ -279,7 +279,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
 
             await PrepareTransportAsync();
 
-            _isInSession = await _eosHostMigration.JoinSessionAsync(sessionId);
+            _isInSession = await _eosHostMigration.TryJoinAsync(sessionId);
             _isBusy = false;
 
             AddEventLine(_isInSession ? "Joined the session." : "Joining the session failed.");
@@ -375,7 +375,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
                 ownedAvatar.SetOwner(ownerUserId);
             }
 
-            ownedAvatar.GetComponent<NetworkSystemObject>().AssignController(ownerConnection);
+            ownedAvatar.GetComponent<NetworkSystemObject>().SetController(ownerConnection);
         }
 
         /// <summary>

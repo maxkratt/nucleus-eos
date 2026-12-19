@@ -89,7 +89,7 @@ namespace Nucleus.Integrations.EOS.Tests
                 Assert.That(addTask.IsCompleted && addTask.Result, Is.True, "The transport was not added.");
 
                 waitStopwatch.Restart();
-                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(Invoker.Client);
+                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(NetworkRole.Client);
 
                 while (!connectTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
@@ -160,7 +160,7 @@ namespace Nucleus.Integrations.EOS.Tests
                 Assert.That(addTask.IsCompleted && addTask.Result, Is.True, "The transport was not added.");
 
                 waitStopwatch.Restart();
-                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(Invoker.Client);
+                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(NetworkRole.Client);
 
                 while (!connectTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
@@ -231,8 +231,8 @@ namespace Nucleus.Integrations.EOS.Tests
                 if (!IsStarted)
                     return;
 
-                _networkLoopStepDriver.AdvanceEarly(TickIntervalMilliseconds, isVariableUpdateAllowed: true);
-                _networkLoopStepDriver.AdvanceLate(TickIntervalMilliseconds, isVariableUpdateAllowed: true);
+                _networkLoopStepDriver.AdvanceEarly(TickIntervalMilliseconds, isVariableUpdateFrame: true);
+                _networkLoopStepDriver.AdvanceLate(TickIntervalMilliseconds, isVariableUpdateFrame: true);
             }
         }
 
