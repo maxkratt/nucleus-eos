@@ -6,19 +6,19 @@ using UnityEngine;
 namespace Nucleus.Integrations.EOS.Samples.HostMigration
 {
     /// <summary>
-    /// One player's avatar, coloured from its owner's Product User ID and moved only by that player.
+    /// One player's avatar, coloured from its controller's Product User ID and moved only by that player.
     /// </summary>
     /// <remarks>
-    /// It stays in the world when its owner leaves, standing still until the owner returns.
+    /// It stays in the world when its controller leaves, standing still until the controller returns.
     /// A session's host has no client of its own, so it moves its avatar as the server, and every other player moves theirs as the controlling client.
     /// </remarks>
     [HelpURL("https://github.com/maxkratt/nucleus-eos/blob/master/Samples~/HostMigration/README.md")]
     public class MigrationAvatar : NucleusBehaviour<MigrationAvatarComponent>
     {
         /// <summary>
-        /// The owner's Product User ID, or empty until it has arrived.
+        /// The controller's Product User ID, or empty until it has arrived.
         /// </summary>
-        public string OwnerUserId => Component?.OwnerUserId.Value ?? "";
+        public string ControllerUserId => Component?.ControllerUserId.Value ?? "";
 
         /// <summary>
         /// How fast the avatar moves, in units per second.
@@ -37,10 +37,10 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
 
         /// <summary>
-        /// Names the avatar's owner, on the host that has just spawned it.
+        /// Names the avatar's controller, on the host that has just spawned it.
         /// </summary>
-        /// <param name="ownerUserId">The owner's Product User ID.</param>
-        public void SetOwner(string ownerUserId) => Component.OwnerUserId.Value = ownerUserId;
+        /// <param name="controllerUserId">The controller's Product User ID.</param>
+        public void SetControllerUserId(string controllerUserId) => Component.ControllerUserId.Value = controllerUserId;
 
         /// <inheritdoc/>
         protected override void Awake()
@@ -54,14 +54,14 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// <inheritdoc/>
         protected override void OnSystemLinked()
         {
-            Component.MembersChanged += ApplyOwnerColor;
+            Component.MembersChanged += ApplyControllerColor;
 
-            // A received avatar links with its owner already set.
-            ApplyOwnerColor();
+            // A received avatar links with its controller already set.
+            ApplyControllerColor();
         }
 
         /// <inheritdoc/>
-        protected override void OnSystemUnlinked() => Component.MembersChanged -= ApplyOwnerColor;
+        protected override void OnSystemUnlinked() => Component.MembersChanged -= ApplyControllerColor;
 
         /// <summary>
         /// Moves the avatar from the local player's keys.
@@ -69,7 +69,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         private void Update()
         {
             // The host controls the avatar of every absent player, so control alone does not make this one the local player's.
-            if (!IsController(ControllerType.AnyController) || _eosHostMigrationSample == null || OwnerUserId != _eosHostMigrationSample.LocalUserIdText)
+            if (!IsController(ControllerType.AnyController) || _eosHostMigrationSample == null || ControllerUserId != _eosHostMigrationSample.LocalUserIdText)
                 return;
 
             Vector2 moveDirection = SampleInput.ReadMoveDirection();
@@ -77,13 +77,13 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         }
 
         /// <summary>
-        /// Colours the avatar from its owner's Product User ID, so a player keeps its colour under every host.
+        /// Colours the avatar from its controller's Product User ID, so a player keeps its colour under every host.
         /// </summary>
-        private void ApplyOwnerColor()
+        private void ApplyControllerColor()
         {
             uint hash = 0;
 
-            foreach (char character in OwnerUserId)
+            foreach (char character in ControllerUserId)
                 hash = hash * 31 + character;
 
             MaterialPropertyBlock materialPropertyBlock = new();

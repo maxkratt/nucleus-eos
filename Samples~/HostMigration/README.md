@@ -32,5 +32,5 @@ After a host closes or crashes, the others wait for the directory to notice befo
 
 - `EosHostMigrationSample.EnsureWorld`: spawns only what is missing, so a new host keeps the world it was handed.
 - `EosHostMigrationSample.EnsureAvatar`: finds a returning player's avatar by its Product User ID and gives them control of it. Connection ids change with the host, so they cannot be used for this.
-- `MigrationAvatarComponent`: the replicated owner ID that makes that possible.
+- `MigrationAvatarComponent`: the replicated controller ID that makes that possible.
 - The prefabs' `NetworkTransform` has **Extrapolation Enabled** off. In your own game, turn it off on anything that must hold its place during a handover; left on, moving objects coast in a straight line until the new host takes them over.

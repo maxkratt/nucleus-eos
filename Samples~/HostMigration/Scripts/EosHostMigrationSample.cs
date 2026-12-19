@@ -350,32 +350,32 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
             }
 
             // The host has no client connection, so it controls its avatar as the server.
-            EnsureAvatar(LocalUserIdText, ownerConnection: null);
+            EnsureAvatar(LocalUserIdText, controllerConnection: null);
         }
 
         /// <summary>
-        /// Gives a player the avatar it already owns, or spawns its first one.
+        /// Gives a player the avatar it already controls, or spawns its first one.
         /// </summary>
-        /// <param name="ownerUserId">The player's Product User ID.</param>
-        /// <param name="ownerConnection">The player's connection, or <see langword="null"/> for the host itself.</param>
-        private void EnsureAvatar(string ownerUserId, Connection? ownerConnection)
+        /// <param name="controllerUserId">The player's Product User ID.</param>
+        /// <param name="controllerConnection">The player's connection, or <see langword="null"/> for the host itself.</param>
+        private void EnsureAvatar(string controllerUserId, Connection? controllerConnection)
         {
-            MigrationAvatar? ownedAvatar = null;
+            MigrationAvatar? controlledAvatar = null;
             MigrationAvatar[] avatars = FindObjectsByType<MigrationAvatar>();
 
             foreach (MigrationAvatar avatar in avatars)
             {
-                if (avatar.OwnerUserId == ownerUserId)
-                    ownedAvatar = avatar;
+                if (avatar.ControllerUserId == controllerUserId)
+                    controlledAvatar = avatar;
             }
 
-            if (ownedAvatar == null)
+            if (controlledAvatar == null)
             {
-                ownedAvatar = Instantiate(_avatarPrefab, new(avatars.Length * 1.5f - 2f, 1f, -1f), Quaternion.identity);
-                ownedAvatar.SetOwner(ownerUserId);
+                controlledAvatar = Instantiate(_avatarPrefab, new(avatars.Length * 1.5f - 2f, 1f, -1f), Quaternion.identity);
+                controlledAvatar.SetControllerUserId(controllerUserId);
             }
 
-            ownedAvatar.GetComponent<NetworkSystemObject>().SetController(ownerConnection);
+            controlledAvatar.GetComponent<NetworkSystemObject>().SetController(controllerConnection);
         }
 
         /// <summary>
