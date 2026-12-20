@@ -133,7 +133,7 @@ namespace Nucleus.Integrations.EOS
             if (await _eosTransport.ConnectAsync(NetworkRole.Client) is not ConnectionStateChangeResult.Success)
                 return SessionHostResult.LocalFailure;
 
-            if (await _eosTransport.GetClientConnectOutcomeTask())
+            if (await _eosTransport.GetClientConnectOutcomeAsync())
                 return SessionHostResult.Success;
 
             /* Only a refusal is reported against the host. No answer may be this peer's own network failing, and the directory

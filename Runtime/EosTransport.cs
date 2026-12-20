@@ -235,7 +235,7 @@ namespace Nucleus.Integrations.EOS
         /// Gets a task that completes with whether the client's current connect reached Connected.
         /// </summary>
         /// <returns>The connect's outcome, or a completed <see langword="false"/> task when the transport holds no client socket.</returns>
-        internal Task<bool> GetClientConnectOutcomeTask() => ClientSocket is null ? Task.FromResult(false) : ClientSocket.GetConnectOutcomeTask();
+        internal Task<bool> GetClientConnectOutcomeAsync() => ClientSocket is null ? Task.FromResult(false) : ClientSocket.GetConnectOutcomeAsync();
 
         /// <summary>
         /// Shortens the client's next connect timeout.

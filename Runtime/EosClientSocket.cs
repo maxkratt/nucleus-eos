@@ -251,7 +251,7 @@ namespace Nucleus.Integrations.EOS
         /// Gets a task that completes with whether the current connect reached Connected.
         /// </summary>
         /// <returns>The current connect's outcome, or a completed task saying whether this socket is Connected when no connect over EOS is under way.</returns>
-        internal Task<bool> GetConnectOutcomeTask() => _connectOutcomeTaskCompletionSource?.Task ?? Task.FromResult(State is LocalConnectionState.Connected);
+        internal Task<bool> GetConnectOutcomeAsync() => _connectOutcomeTaskCompletionSource?.Task ?? Task.FromResult(State is LocalConnectionState.Connected);
 
         /// <summary>
         /// Shortens the next connect's timeout.
