@@ -224,7 +224,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             if (coreManager is null || _eosNetworkTransport == null)
             {
-                Debug.LogError($"[{nameof(EosHostAndJoinSample)}] needs a bound CoreManager and an assigned [{nameof(EosNetworkTransport)}].");
+                Debug.LogError($"[{nameof(EosHostAndJoinSample)}] needs a CoreManager and an assigned [{nameof(EosNetworkTransport)}].");
                 enabled = false;
 
                 return;

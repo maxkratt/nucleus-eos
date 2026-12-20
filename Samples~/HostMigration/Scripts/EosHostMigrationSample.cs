@@ -137,7 +137,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
 
             if (coreManager is null || _eosNetworkTransport == null || _eosHostMigration == null || _avatarPrefab == null || _orbiterPrefab == null)
             {
-                Debug.LogError($"[{nameof(EosHostMigrationSample)}] needs a bound CoreManager and every reference in its inspector assigned.");
+                Debug.LogError($"[{nameof(EosHostMigrationSample)}] needs a CoreManager and every reference in its inspector assigned.");
                 enabled = false;
 
                 return;
