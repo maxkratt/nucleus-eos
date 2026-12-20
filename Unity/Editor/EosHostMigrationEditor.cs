@@ -1,5 +1,6 @@
 using Nucleus.Integrations.Unity.Editor;
 using UnityEditor;
+using UnityEngine.UIElements;
 
 namespace Nucleus.Integrations.EOS.Unity.Editor
 {
@@ -11,9 +12,6 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
     public class EosHostMigrationEditor : NetworkHostMigrationEditor
     {
         /// <inheritdoc/>
-        protected override void DrawServiceSettings()
-        {
-            EditorGUILayout.HelpBox("Peers find whoever takes over by Product User ID, so every peer must be logged in to the same EOS product before it hosts or joins.", MessageType.None);
-        }
+        protected override void BuildServiceSettings(VisualElement rootVisualElement) => rootVisualElement.Add(new HelpBox("Peers find whoever takes over by Product User ID, so every peer must be logged in to the same EOS product before it hosts or joins.", HelpBoxMessageType.None));
     }
 }
