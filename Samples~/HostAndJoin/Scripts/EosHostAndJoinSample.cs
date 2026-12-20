@@ -74,7 +74,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         [SerializeField]
         [FormerlySerializedAs("_outgoingQueueMaximumKibibytes")]
-        [Tooltip("The outgoing EOS packet queue limit in KiB for the next host or join; 0 removes the limit.")]
+        [Tooltip("The outgoing EOS packet queue limit in KB for the next host or join; 0 removes the limit.")]
         private ulong _outgoingQueueMaximumKilobytes = UnlimitedOutgoingQueueKilobytes;
         /// <summary>
         /// The skin the panel draws with.

@@ -291,8 +291,8 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
             {
                 EditorGUILayout.PropertyField(logLevelSerializedProperty);
                 DrawPropertyFieldWithUnit(connectingTimeoutSecondsSerializedProperty, "Connecting Timeout", "s");
-                DrawKilobyteField(incomingPacketQueueMaximumBytesSerializedProperty, "Incoming Queue Limit", "KiB");
-                DrawKilobyteField(outgoingPacketQueueMaximumBytesSerializedProperty, "Outgoing Queue Limit", "KiB");
+                DrawKilobyteField(incomingPacketQueueMaximumBytesSerializedProperty, "Incoming Queue Limit", "KB");
+                DrawKilobyteField(outgoingPacketQueueMaximumBytesSerializedProperty, "Outgoing Queue Limit", "KB");
             }
 
             EditorGUILayout.HelpBox("A queue limit of 0 is unlimited. A reliable send that does not fit the outgoing queue closes that player's connection.", MessageType.None);
@@ -392,7 +392,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// </summary>
         /// <param name="bytesSerializedProperty">The <see cref="ulong"/> property holding the count in bytes.</param>
         /// <param name="label">The label, used in place of the property's name.</param>
-        /// <param name="unit">The unit, such as "KiB".</param>
+        /// <param name="unit">The unit, such as "KB".</param>
         private static void DrawKilobyteField(SerializedProperty bytesSerializedProperty, string label, string unit)
         {
             Rect rowRect = EditorGUILayout.GetControlRect();

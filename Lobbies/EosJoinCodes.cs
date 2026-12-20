@@ -78,7 +78,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
         /// <summary>
         /// The user that owns the lobby, held so the lobby is destroyed on behalf of the user that created it.
         /// </summary>
-        private ProductUserId? _ownerUserId;
+        private ProductUserId? _lobbyOwnerUserId;
 
         /// <summary>
         /// The id of the member status notification, or <see cref="Common.INVALID_NOTIFICATIONID"/> while no code is open.
@@ -158,7 +158,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
             _openTaskCompletionSource = openTaskCompletionSource;
             _isCloseRequested = false;
             _requestedCodeCount = 0;
-            _ownerUserId = localUserId;
+            _lobbyOwnerUserId = localUserId;
 
             RequestLobby(lobbyInterface, localUserId);
 
@@ -185,10 +185,10 @@ namespace Nucleus.Integrations.EOS.Lobbies
 
             ForgetCode();
 
-            if (_ownerUserId is null || !TryGetLobbyInterface(out LobbyInterface lobbyInterface, out _))
+            if (_lobbyOwnerUserId is null || !TryGetLobbyInterface(out LobbyInterface lobbyInterface, out _))
                 return Task.FromResult(Result.NotConfigured);
 
-            return DestroyLobbyAsync(lobbyInterface, _ownerUserId, lobbyId);
+            return DestroyLobbyAsync(lobbyInterface, _lobbyOwnerUserId, lobbyId);
         }
 
         /// <summary>
@@ -356,15 +356,15 @@ namespace Nucleus.Integrations.EOS.Lobbies
         /// Has EOS destroy a lobby.
         /// </summary>
         /// <param name="lobbyInterface">The lobby interface.</param>
-        /// <param name="ownerUserId">The user that owns the lobby.</param>
+        /// <param name="lobbyOwnerUserId">The user that owns the lobby.</param>
         /// <param name="lobbyId">The lobby's ID.</param>
         /// <returns>EOS's result, or <see cref="Result.Canceled"/> when the platform is released first.</returns>
-        private Task<Result> DestroyLobbyAsync(LobbyInterface lobbyInterface, ProductUserId ownerUserId, string lobbyId)
+        private Task<Result> DestroyLobbyAsync(LobbyInterface lobbyInterface, ProductUserId lobbyOwnerUserId, string lobbyId)
         {
             TaskCompletionSource<Result> closeTaskCompletionSource = new();
             _pendingCloses.Add(closeTaskCompletionSource);
 
-            DestroyLobbyOptions destroyLobbyOptions = new() { LocalUserId = ownerUserId, LobbyId = lobbyId };
+            DestroyLobbyOptions destroyLobbyOptions = new() { LocalUserId = lobbyOwnerUserId, LobbyId = lobbyId };
             lobbyInterface.DestroyLobby(ref destroyLobbyOptions, closeTaskCompletionSource, OnLobbyDestroyed);
 
             return closeTaskCompletionSource.Task;
@@ -385,7 +385,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
 
             if (result is Result.LobbyLobbyAlreadyExists && isPlatformReady && !_isCloseRequested && _requestedCodeCount < MaximumRequestedCodes)
             {
-                _ownerUserId = localUserId;
+                _lobbyOwnerUserId = localUserId;
                 RequestLobby(lobbyInterface, localUserId);
 
                 return;
@@ -402,7 +402,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
                 result = Result.Canceled;
 
                 if (isPlatformReady)
-                    _ = DestroyLobbyAsync(lobbyInterface, _ownerUserId!, GetLobbyId(_requestedCode));
+                    _ = DestroyLobbyAsync(lobbyInterface, _lobbyOwnerUserId!, GetLobbyId(_requestedCode));
             }
             else
             {
@@ -464,7 +464,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
                 return;
 
             LobbyMemberStatus lobbyMemberStatus = lobbyMemberStatusReceivedCallbackInfo.CurrentStatus;
-            bool isHostRemoved = lobbyMemberStatus is LobbyMemberStatus.Left or LobbyMemberStatus.Disconnected or LobbyMemberStatus.Kicked && Equals(lobbyMemberStatusReceivedCallbackInfo.TargetUserId, _ownerUserId);
+            bool isHostRemoved = lobbyMemberStatus is LobbyMemberStatus.Left or LobbyMemberStatus.Disconnected or LobbyMemberStatus.Kicked && Equals(lobbyMemberStatusReceivedCallbackInfo.TargetUserId, _lobbyOwnerUserId);
 
             if (lobbyMemberStatus is not LobbyMemberStatus.Closed && !isHostRemoved)
                 return;
