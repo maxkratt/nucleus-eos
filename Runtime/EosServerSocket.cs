@@ -395,7 +395,7 @@ namespace Nucleus.Integrations.EOS
                 return;
             }
 
-            if (_p2pSocket.TrySendPacket(remoteUserId, outgoingPacket.Channel, outgoingPacket.Payload, out bool isReliableStreamBroken))
+            if (_p2pSocket.TrySendPacket(remoteUserId, outgoingPacket.Channel, outgoingPacket.Payload, out bool hasSentReliablePieces))
             {
                 Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
 
@@ -404,7 +404,7 @@ namespace Nucleus.Integrations.EOS
 
             Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
 
-            if (isReliableStreamBroken)
+            if (hasSentReliablePieces)
             {
                 EosLog.LogError<EosServerSocket>(_logLevel, $"A reliable payload to [{remoteUserId}] failed part way. Closing its connection.");
                 _p2pSocket.CloseConnectionAndReport(remoteUserId, ConnectionClosedReason.ConnectionFailed);

@@ -21,7 +21,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// <summary>
         /// The editor time, in seconds, at which the runtime readout is next refreshed.
         /// </summary>
-        private double _nextRuntimeRefreshTime;
+        private double _nextRuntimeRefreshSeconds;
         /// <summary>
         /// The local user whose ID <see cref="_localUserIdText"/> holds, so the ID is turned into text once per login rather than per refresh.
         /// </summary>
@@ -141,10 +141,10 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// </remarks>
         private void OnRuntimeRefreshDue()
         {
-            if (!Application.isPlaying || EditorApplication.timeSinceStartup < _nextRuntimeRefreshTime)
+            if (!Application.isPlaying || EditorApplication.timeSinceStartup < _nextRuntimeRefreshSeconds)
                 return;
 
-            _nextRuntimeRefreshTime = EditorApplication.timeSinceStartup + RuntimeRefreshIntervalSeconds;
+            _nextRuntimeRefreshSeconds = EditorApplication.timeSinceStartup + RuntimeRefreshIntervalSeconds;
 
             RefreshServerRow();
             Repaint();

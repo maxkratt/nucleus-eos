@@ -320,7 +320,7 @@ namespace Nucleus.Integrations.EOS
         /// <param name="remoteUserId">The Product User ID of the peer.</param>
         /// <param name="channel">The Channel to send on.</param>
         /// <param name="payload">The bytes to send. EOS copies them before this returns.</param>
-        /// <param name="isReliableStreamBroken">True when a reliable payload failed after some of its pieces went out, so the peer would rebuild it wrongly and the connection must close.</param>
+        /// <param name="hasSentReliablePieces">On failure, true if some reliable pieces were already sent. Close the connection to prevent incorrect reassembly.</param>
         /// <returns>True when EOS queued every packet; false after logging its refusal.</returns>
         /// <remarks>
         /// An unreliable payload goes out as it is, since Nucleus keeps those within the maximum transmission unit.
@@ -328,9 +328,9 @@ namespace Nucleus.Integrations.EOS
         /// The first piece's header is followed by the payload's whole length, so the receiver can rent its array once; the others only mark whether they are the last.
         /// Only called while this is open.
         /// </remarks>
-        internal bool TrySendPacket(ProductUserId remoteUserId, Channel channel, ArraySegment<byte> payload, out bool isReliableStreamBroken)
+        internal bool TrySendPacket(ProductUserId remoteUserId, Channel channel, ArraySegment<byte> payload, out bool hasSentReliablePieces)
         {
-            isReliableStreamBroken = false;
+            hasSentReliablePieces = false;
 
             if (_closingRemoteUserHandles.Contains(remoteUserId.InnerHandle))
                 return false;
@@ -349,7 +349,7 @@ namespace Nucleus.Integrations.EOS
 
                 if (!TrySendRawPacket(remoteUserId, channelByte, packetReliability, new(_packetBuffer, 0, packetLength)))
                 {
-                    isReliableStreamBroken = sentLength > 0;
+                    hasSentReliablePieces = sentLength > 0;
 
                     return false;
                 }

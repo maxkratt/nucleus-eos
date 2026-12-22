@@ -30,10 +30,10 @@ namespace Nucleus.Integrations.EOS
         public override bool IsEmulated { get; protected set; } = false;
 
         /// <summary>
-        /// True when the last connect over EOS ended because the host closed it before it opened, after any redials: the host is not there, or will not have this peer.
+        /// True when the last connect over EOS ended because the host closed it before it opened, after any retries: the host is not there, or will not have this peer.
         /// </summary>
         /// <remarks>
-        /// Also true when the host closed an earlier attempt of the same connect and the connect then timed out during a redial.
+        /// Also true when the host closed an earlier attempt of the same connect and the connect then timed out during a retry.
         /// False when it ended for want of an answer, or for something on this peer's side. Cleared when a connect starts.
         /// </remarks>
         internal bool IsLastConnectRefused { get; private set; }
@@ -76,37 +76,37 @@ namespace Nucleus.Integrations.EOS
 
         /// <summary>
         /// The <see cref="Stopwatch"/> timestamp at which a connect the host closed before it opened asks again on a fresh socket.
-        /// <see cref="UnsetConnectDeadlineTimestamp"/> means no redial is due.
+        /// <see cref="UnsetConnectDeadlineTimestamp"/> means no retry is due.
         /// </summary>
         /// <remarks>
         /// A host still holding this user's previous session closes it and refuses the request, so EOS forgets the user; the request made again a moment later is accepted as a first join.
         /// The delay gives both sides' EOS a Tick to drop the old peer connection.
         /// </remarks>
         [PoolResettableMember]
-        private long _redialTimestamp = UnsetConnectDeadlineTimestamp;
+        private long _retryTimestamp = UnsetConnectDeadlineTimestamp;
 
         /// <summary>
         /// The <see cref="Stopwatch"/> timestamp at which a connect the host has not answered asks again on a fresh socket.
-        /// <see cref="UnsetConnectDeadlineTimestamp"/> means no such redial is due.
+        /// <see cref="UnsetConnectDeadlineTimestamp"/> means no such retry is due.
         /// </summary>
         /// <remarks>
         /// A host still holding this user's lost session, such as after this player's game was killed, closes it and refuses the request, but EOS can fail to deliver that refusal, leaving the request unanswered.
         /// Asking again once the host has dropped the lost session is accepted as a first join, instead of waiting out the whole connect timeout.
         /// </remarks>
         [PoolResettableMember]
-        private long _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+        private long _noAnswerRetryTimestamp = UnsetConnectDeadlineTimestamp;
 
         /// <summary>
         /// How many times the current connect has asked again on a fresh socket.
         /// </summary>
-        /// <remarks>Capped at <see cref="MaximumRedialCount"/>, so a host that keeps refusing is not asked again until the connect times out.</remarks>
+        /// <remarks>Capped at <see cref="MaximumRetries"/>, so a host that keeps refusing is not asked again until the connect times out.</remarks>
         [PoolResettableMember]
-        private int _redialCount;
+        private int _retryCount;
 
         /// <summary>
         /// True once the host has closed an attempt of the current connect before it opened.
         /// </summary>
-        /// <remarks>Lets a connect that then times out during a redial still be reported as refused.</remarks>
+        /// <remarks>Lets a connect that then times out during a retry still be reported as refused.</remarks>
         [PoolResettableMember]
         private bool _isHostClosureSeen;
 
@@ -165,19 +165,19 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// How long a connect the host closed before it opened waits before asking again, in milliseconds.
         /// </summary>
-        private const long RedialDelayMilliseconds = 1000;
+        private const long RetryDelayMilliseconds = 1000;
 
         /// <summary>
         /// How long a request waits for the host's answer before asking again on a fresh socket, in milliseconds.
         /// </summary>
-        /// <remarks>Longer than a slow first join's signalling, which took about 10 seconds in one run, so a normal join is rarely asked twice; one that is still joins, through the host's refusal and a second redial.</remarks>
-        private const long NoAnswerRedialDelayMilliseconds = 12000;
+        /// <remarks>Longer than a slow first join's signalling, which took about 10 seconds in one run, so a normal join is rarely asked twice; one that is still joins, through the host's refusal and a second retry.</remarks>
+        private const long NoAnswerRetryDelayMilliseconds = 12000;
 
         /// <summary>
         /// The most times one connect asks again on a fresh socket.
         /// </summary>
         /// <remarks>Two, so a request asked again for want of an answer can still be asked once more after the host refuses it for replacing the first.</remarks>
-        private const int MaximumRedialCount = 2;
+        private const int MaximumRetries = 2;
 
         /// <inheritdoc/>
         public override void Initialize(Transport transport)
@@ -370,7 +370,7 @@ namespace Nucleus.Integrations.EOS
                 return;
             }
 
-            if (_p2pSocket.TrySendPacket(_hostUserId, outgoingPacket.Channel, outgoingPacket.Payload, out bool isReliableStreamBroken))
+            if (_p2pSocket.TrySendPacket(_hostUserId, outgoingPacket.Channel, outgoingPacket.Payload, out bool hasSentReliablePieces))
             {
                 Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
 
@@ -379,7 +379,7 @@ namespace Nucleus.Integrations.EOS
 
             Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
 
-            if (isReliableStreamBroken)
+            if (hasSentReliablePieces)
             {
                 EosLog.LogError<EosClientSocket>(_logLevel, "A reliable payload to the host failed part way. Closing the connection.");
                 _p2pSocket.CloseConnectionAndReport(_hostUserId, ConnectionClosedReason.ConnectionFailed);
@@ -424,7 +424,7 @@ namespace Nucleus.Integrations.EOS
                             break;
 
                         _connectDeadlineTimestamp = UnsetConnectDeadlineTimestamp;
-                        _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+                        _noAnswerRetryTimestamp = UnsetConnectDeadlineTimestamp;
                         _networkConnectionType = peerEvent.NetworkConnectionType;
 
                         EosLog.LogInformation<EosClientSocket>(_logLevel, $"The EOS connection to the host opened over a [{_networkConnectionType}] path.");
@@ -478,11 +478,11 @@ namespace Nucleus.Integrations.EOS
 
             if (isHostConnectionClosed)
             {
-                if (State is LocalConnectionState.Connecting && _redialCount < MaximumRedialCount)
+                if (State is LocalConnectionState.Connecting && _retryCount < MaximumRetries)
                 {
                     EosLog.LogInformation<EosClientSocket>(_logLevel, $"The host closed the connection before it opened: [{hostConnectionClosedReason}]. Asking again on a fresh socket.");
                     _isHostClosureSeen = true;
-                    ScheduleRedial();
+                    ScheduleRetry();
                 }
                 else
                 {
@@ -498,15 +498,15 @@ namespace Nucleus.Integrations.EOS
             long timestamp = Stopwatch.GetTimestamp();
 
             /* EOS raises no notification for a request the host never answers, so it is timed here. */
-            if (timestamp >= _noAnswerRedialTimestamp)
+            if (timestamp >= _noAnswerRetryTimestamp)
             {
-                EosLog.LogInformation<EosClientSocket>(_logLevel, $"The host has not answered in [{NoAnswerRedialDelayMilliseconds / 1000}] seconds. Asking again on a fresh socket.");
-                ScheduleRedial();
+                EosLog.LogInformation<EosClientSocket>(_logLevel, $"The host has not answered in [{NoAnswerRetryDelayMilliseconds / 1000}] seconds. Asking again on a fresh socket.");
+                ScheduleRetry();
             }
 
-            if (timestamp >= _redialTimestamp)
+            if (timestamp >= _retryTimestamp)
             {
-                _redialTimestamp = UnsetConnectDeadlineTimestamp;
+                _retryTimestamp = UnsetConnectDeadlineTimestamp;
 
                 if (!TryOpenLink())
                 {
@@ -564,8 +564,8 @@ namespace Nucleus.Integrations.EOS
             if (!_p2pSocket.TryConnect(_hostUserId))
                 return false;
 
-            if (_redialCount < MaximumRedialCount)
-                _noAnswerRedialTimestamp = Stopwatch.GetTimestamp() + NoAnswerRedialDelayMilliseconds * Stopwatch.Frequency / 1000;
+            if (_retryCount < MaximumRetries)
+                _noAnswerRetryTimestamp = Stopwatch.GetTimestamp() + NoAnswerRetryDelayMilliseconds * Stopwatch.Frequency / 1000;
 
             return true;
         }
@@ -641,13 +641,13 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// Closes the EOS side of a connect the host refused or has not answered, and schedules the request again on a fresh socket.
         /// </summary>
-        /// <remarks>The connect stays Connecting, so its deadline still bounds the redial; nothing is reported to the game unless the connect times out.</remarks>
-        private void ScheduleRedial()
+        /// <remarks>The connect stays Connecting, so its deadline still bounds the retry; nothing is reported to the game unless the connect times out.</remarks>
+        private void ScheduleRetry()
         {
-            _redialCount++;
-            _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
+            _retryCount++;
+            _noAnswerRetryTimestamp = UnsetConnectDeadlineTimestamp;
             _p2pSocket.Close();
-            _redialTimestamp = Stopwatch.GetTimestamp() + RedialDelayMilliseconds * Stopwatch.Frequency / 1000;
+            _retryTimestamp = Stopwatch.GetTimestamp() + RetryDelayMilliseconds * Stopwatch.Frequency / 1000;
         }
 
         /// <summary>
@@ -679,9 +679,9 @@ namespace Nucleus.Integrations.EOS
             _hostUserId = null;
             _authorityStandIn = null;
             _connectDeadlineTimestamp = UnsetConnectDeadlineTimestamp;
-            _redialTimestamp = UnsetConnectDeadlineTimestamp;
-            _noAnswerRedialTimestamp = UnsetConnectDeadlineTimestamp;
-            _redialCount = 0;
+            _retryTimestamp = UnsetConnectDeadlineTimestamp;
+            _noAnswerRetryTimestamp = UnsetConnectDeadlineTimestamp;
+            _retryCount = 0;
             _isHostClosureSeen = false;
             _nextConnectTimeoutMilliseconds = UnsetConnectTimeoutMilliseconds;
             _isPlatformProviderReadyPending = false;
