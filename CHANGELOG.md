@@ -1,5 +1,10 @@
 # Changelog
 
+## Nucleus EOS 0.8.0
+
+- Aligned the package version with Nucleus 0.8.x and recorded the supported range in package.json.
+- Added the nucleus-0.8.0 Git tag for installation through Package Manager. The transport code is unchanged from 0.4.1.
+
 ## Nucleus EOS 0.4.1
 - Requires Nucleus 0.8.0, and follows its renames: the transport overrides `OnLocalClientLinkStateChanged` and reads `NetworkRole`, `Connection.SocketId` and `DelayedUInt32Pool`.
 - `EosSessionHost.IsHostingLinkUp` and `IsJoinedLinkUp` are now `IsHosting` and `IsJoined`. The old names still work, marked obsolete.

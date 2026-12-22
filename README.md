@@ -7,15 +7,21 @@ It depends only on Epic's C# SDK. PlayEveryWare's EOS plugin is supported but op
 ## Requirements
 
 - Unity 6.5 (6000.5) or later.
-- Nucleus 0.8.0 or later, in `Assets/Nucleus`.
+- Nucleus 0.8.x, in `Assets/Nucleus`.
 - The EOS C# SDK (`Epic.OnlineServices`). The transport is built against the one in PlayEveryWare's EOS plugin 6.2.0 (`com.playeveryware.eos`).
+
+## Versioning
+
+**EOS 0.8.0 targets Nucleus 0.8.x.** The Git tag `nucleus-0.8.0` pins this release. The first two numbers match the Nucleus major and minor version. The last number counts updates to this transport, so it can differ from your Nucleus patch version.
+
+The `nucleusCompatibility` field in `package.json` gives the supported range, including the minimum and excluding the upper bound.
 
 ## Install
 
 In the Package Manager, choose **+ > Install package from git URL** and enter:
 
 ```
-https://github.com/maxkratt/nucleus-eos.git
+https://github.com/maxkratt/nucleus-eos.git#nucleus-0.8.0
 ```
 
 If you use the EOS SDK without PlayEveryWare's plugin, also add `NUCLEUS_EOS` to the scripting define symbols. Without the plugin or that symbol, the package compiles to nothing.

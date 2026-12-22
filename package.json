@@ -1,9 +1,13 @@
 {
   "name": "com.maxkratt.nucleus.eos",
   "displayName": "Nucleus EOS",
-  "version": "0.4.1",
+  "version": "0.8.0",
+  "nucleusCompatibility": {
+    "minimum": "0.8.0",
+    "maximumExclusive": "0.9.0"
+  },
   "unity": "6000.5",
-  "description": "Epic Online Services P2P transport for the Nucleus netcode engine, with NAT punch-through and Epic's relay as the fallback. Requires Nucleus 0.8.0 or later in Assets/Nucleus and the EOS C# SDK (Epic.OnlineServices), for example through PlayEveryWare's EOS plugin.",
+  "description": "Epic Online Services P2P transport for the Nucleus netcode engine, with NAT punch-through and Epic's relay as the fallback. Requires Nucleus 0.8.x in Assets/Nucleus and the EOS C# SDK (Epic.OnlineServices), for example through PlayEveryWare's EOS plugin.",
   "license": "MIT",
   "licensesUrl": "https://github.com/maxkratt/nucleus-eos/blob/master/LICENSE.md",
   "documentationUrl": "https://github.com/maxkratt/nucleus-eos#readme",
