@@ -260,10 +260,10 @@ namespace Nucleus.Integrations.EOS.Tests
         private sealed class ConsoleLogger : ILogger
         {
             /// <inheritdoc/>
-            public LoggerSetting GetLoggerSetting() => LoggerSetting.LoggerServiceSetting;
+            public LoggerSetting GetLoggerSetting() => LoggerSetting.Default;
 
             /// <inheritdoc/>
-            public bool DisableUnconditionalDevelopmentStacktrace() => true;
+            public bool IsUnconditionalDevelopmentStackTraceEnabled() => false;
 
             /// <inheritdoc/>
             public void LogInformation(string message) => Debug.Log(message);
