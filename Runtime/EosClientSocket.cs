@@ -16,7 +16,7 @@ using Nucleus.Transports.Sockets;
 namespace Nucleus.Integrations.EOS
 {
     /// <summary>
-    /// A player's side of an <see cref="EosTransport"/>. Connects to the host named by <see cref="EosTransport.HostUserId"/>, or by <see cref="EosTransportSettings.HostUserIdText"/> while that is unset, starting only once the platform provider is ready, or pairs in process with this peer's own running server.
+    /// A player's side of an <see cref="EosSockets"/>. Connects to the host named by <see cref="EosSockets.RemoteUserId"/>, or by <see cref="EosTransportSettings.RemoteUserIdText"/> while that is unset, starting only once the platform provider is ready, or pairs in process with this peer's own running server.
     /// </summary>
     /// <remarks>
     /// The connect returns at once with the socket Connecting. The receive pass, which the engine also runs while a client is Connecting, walks it up to Connected when EOS reports the connection open, or down to Disconnected on a refusal or a timeout.
@@ -47,7 +47,7 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// The platform provider of the current connect, or <see langword="null"/> while no connect is under way.
         /// </summary>
-        /// <remarks>Held so <see cref="IEosPlatformProvider.Ready"/> is unsubscribed through the instance it was subscribed on.</remarks>
+        /// <remarks>Held so <see cref="IEosPlatformProvider.BecameReady"/> is unsubscribed through the instance it was subscribed on.</remarks>
         [PoolResettableMember]
         private IEosPlatformProvider? _platformProvider;
 
@@ -128,7 +128,7 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// True when the platform provider has become ready and the receive pass has yet to open the link.
         /// </summary>
-        /// <remarks>Set by <see cref="IEosPlatformProvider.Ready"/> and consumed by the receive pass, so the link opens, and fails, on the network loop thread.</remarks>
+        /// <remarks>Set by <see cref="IEosPlatformProvider.BecameReady"/> and consumed by the receive pass, so the link opens, and fails, on the network loop thread.</remarks>
         [PoolResettableMember]
         private bool _isPlatformProviderReadyPending;
 
@@ -149,7 +149,7 @@ namespace Nucleus.Integrations.EOS
         /// The most detailed messages the transport logs, read from the transport's settings.
         /// </summary>
         /// <remarks>Read at each log site rather than kept, so a change to the settings applies at once; logs are cold paths.</remarks>
-        private LoggerLevel _logLevel => ((EosTransport)Transport).Settings.LogLevel;
+        private LoggerLevel _logLevel => ((EosSockets)Transport).Settings.LogLevel;
 
         /// <summary>
         /// The value of <see cref="_nextConnectTimeoutMilliseconds"/> when the next connect uses the configured timeout.
@@ -285,8 +285,8 @@ namespace Nucleus.Integrations.EOS
             if (State is not LocalConnectionState.Disconnected)
                 return GetResultTask(ConnectionStateChangeResult.AlreadyInState);
 
-            EosTransport eosTransport = (EosTransport)Transport;
-            EosServerSocket serverSocket = eosTransport.ServerSocket;
+            EosSockets eosSockets = (EosSockets)Transport;
+            EosServerSocket serverSocket = eosSockets.ServerSocket;
 
             /* Fresh Connections, so a new link carries none of the last one's ticks or authentication. A pure client still needs the server
              * socket's Connection to attribute inbound packets to, and it has to start clean too; a running server keeps its own. */
@@ -298,31 +298,31 @@ namespace Nucleus.Integrations.EOS
             /* A peer running its own server only ever joins that server, so a target left over from an earlier join is ignored rather than dialled. */
             if (serverSocket.IsListening)
             {
-                if (eosTransport.PlatformProvider?.LocalUserId is not { } localUserId)
+                if (eosSockets.PlatformProvider?.LocalUserId is not { } localUserId)
                 {
-                    EosLog.LogError<EosClientSocket>(_logLevel, $"The [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] must be set and logged in before this peer's client joins its own server.");
+                    EosLog.LogError<EosClientSocket>(_logLevel, $"The [{nameof(EosSockets)}.{nameof(EosSockets.PlatformProvider)}] must be set and logged in before this peer's client joins its own server.");
 
                     return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
                 }
 
-                if (eosTransport.HostUserId is not null && eosTransport.HostUserId != localUserId)
-                    EosLog.LogWarning<EosClientSocket>(_logLevel, $"Ignoring [{nameof(EosTransport)}.{nameof(EosTransport.HostUserId)}] because this peer is running a server, whose client joins it. Stop the server first to join another host.");
+                if (eosSockets.RemoteUserId is not null && eosSockets.RemoteUserId != localUserId)
+                    EosLog.LogWarning<EosClientSocket>(_logLevel, $"Ignoring [{nameof(EosSockets)}.{nameof(EosSockets.RemoteUserId)}] because this peer is running a server, whose client joins it. Stop the server first to join another host.");
 
                 return GetResultTask(ConnectLocallyPaired(serverSocket, localUserId));
             }
 
-            if (eosTransport.PlatformProvider is null || (eosTransport.HostUserId is null && string.IsNullOrWhiteSpace(eosTransport.Settings.HostUserIdText)))
+            if (eosSockets.PlatformProvider is null || (eosSockets.RemoteUserId is null && string.IsNullOrWhiteSpace(eosSockets.Settings.RemoteUserIdText)))
             {
-                EosLog.LogError<EosClientSocket>(_logLevel, $"Set [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}], and either [{nameof(EosTransport)}.{nameof(EosTransport.HostUserId)}] or [{nameof(EosTransportSettings)}.{nameof(EosTransportSettings.HostUserIdText)}], before connecting a client.");
+                EosLog.LogError<EosClientSocket>(_logLevel, $"Set [{nameof(EosSockets)}.{nameof(EosSockets.PlatformProvider)}], and either [{nameof(EosSockets)}.{nameof(EosSockets.RemoteUserId)}] or [{nameof(EosTransportSettings)}.{nameof(EosTransportSettings.RemoteUserIdText)}], before connecting a client.");
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
 
-            _platformProvider = eosTransport.PlatformProvider;
+            _platformProvider = eosSockets.PlatformProvider;
             /* Left null when only the text names the host: parsing it calls into the native EOS library, so it waits for the provider to be ready in TryOpenLink. */
-            _hostUserId = eosTransport.HostUserId;
-            _authorityStandIn = eosTransport.ServerSocket.Connection;
-            _connectDeadlineTimestamp = GetConnectDeadlineTimestamp(eosTransport.Configuration, nextConnectTimeoutMilliseconds);
+            _hostUserId = eosSockets.RemoteUserId;
+            _authorityStandIn = eosSockets.ServerSocket.Connection;
+            _connectDeadlineTimestamp = GetConnectDeadlineTimestamp(eosSockets.Configuration, nextConnectTimeoutMilliseconds);
             _connectOutcomeTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             if (TransportManager.SetLocalConnectionState(NetworkRole.Client, LocalConnectionState.Connecting, Connection) is not ConnectionStateChangeResult.Success)
@@ -332,8 +332,8 @@ namespace Nucleus.Integrations.EOS
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
 
-            /* Subscribed before IsReady is read: Ready is not raised for a subscriber that arrives after the provider became ready. */
-            _platformProvider.Ready += OnPlatformProviderReady;
+            /* Subscribed before IsReady is read: BecameReady is not raised for a subscriber that arrives after the provider became ready. */
+            _platformProvider.BecameReady += OnPlatformProviderReady;
 
             if (_platformProvider.IsReady && !TryOpenLink())
             {
@@ -354,7 +354,7 @@ namespace Nucleus.Integrations.EOS
         {
             if (_isLocallyPaired)
             {
-                if (State is LocalConnectionState.Connected && ((EosTransport)Transport).ServerSocket.TryReceiveLocalPacket(outgoingPacket))
+                if (State is LocalConnectionState.Connected && ((EosSockets)Transport).ServerSocket.TryReceiveLocalPacket(outgoingPacket))
                     Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
                 else
                     Managers.Transports.TransportManager.NotifyPacketFailed(outgoingPacket);
@@ -534,7 +534,7 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>On false the caller unwinds through <see cref="FailConnect"/>.</remarks>
         private bool TryOpenLink()
         {
-            _platformProvider!.Ready -= OnPlatformProviderReady;
+            _platformProvider!.BecameReady -= OnPlatformProviderReady;
 
             if (_platformProvider is not { PlatformInterface: { } platformInterface, LocalUserId: { } localUserId })
             {
@@ -543,8 +543,8 @@ namespace Nucleus.Integrations.EOS
                 return false;
             }
 
-            EosTransport eosTransport = (EosTransport)Transport;
-            _hostUserId ??= ParseHostUserIdText(eosTransport.Settings.HostUserIdText, _logLevel);
+            EosSockets eosSockets = (EosSockets)Transport;
+            _hostUserId ??= ParseHostUserIdText(eosSockets.Settings.RemoteUserIdText, _logLevel);
 
             if (_hostUserId is null)
                 return false;
@@ -556,10 +556,10 @@ namespace Nucleus.Integrations.EOS
                 return false;
             }
 
-            if (!_p2pSocket.TryOpen(platformInterface, localUserId, eosTransport.Settings, isListeningForConnectionRequests: false))
+            if (!_p2pSocket.TryOpen(platformInterface, localUserId, eosSockets.Settings, isListeningForConnectionRequests: false))
                 return false;
 
-            eosTransport.QueryNatTypeIfUnknown();
+            eosSockets.QueryNatTypeIfUnknown();
 
             if (!_p2pSocket.TryConnect(_hostUserId))
                 return false;
@@ -604,7 +604,7 @@ namespace Nucleus.Integrations.EOS
             _isLocallyPaired = false;
             ReturnPackets(IncomingPackets);
 
-            ((EosTransport)Transport).ServerSocket.UnpairLocalClient();
+            ((EosSockets)Transport).ServerSocket.UnpairLocalClient();
         }
 
         /// <summary>
@@ -620,7 +620,7 @@ namespace Nucleus.Integrations.EOS
             bool isConnected = State is LocalConnectionState.Connected;
 
             EosLog.LogInformation<EosClientSocket>(_logLevel, $"The connection to the host closed: [{connectionClosedReason}].");
-            ((EosTransport)Transport).NotifyPeerConnectionClosed(Connection, _hostUserId!, connectionClosedReason);
+            ((EosSockets)Transport).NotifyPeerConnectionClosed(Connection, _hostUserId!, connectionClosedReason);
 
             /* A handler that shut the transport down has returned this socket, and one that disconnected this client has already walked it down.
              * Either way the link is closed and Disconnected has been reported. */
@@ -668,7 +668,7 @@ namespace Nucleus.Integrations.EOS
         private void CloseLink()
         {
             if (_platformProvider is not null)
-                _platformProvider.Ready -= OnPlatformProviderReady;
+                _platformProvider.BecameReady -= OnPlatformProviderReady;
 
             if (_hostUserId is not null)
                 _p2pSocket.CloseConnection(_hostUserId);
@@ -710,7 +710,7 @@ namespace Nucleus.Integrations.EOS
         private void OnPlatformProviderReady(IEosPlatformProvider eosPlatformProvider) => _isPlatformProviderReadyPending = true;
 
         /// <summary>
-        /// Turns <see cref="EosTransportSettings.HostUserIdText"/> into the host's Product User ID, logging an error when the text is not one.
+        /// Turns <see cref="EosTransportSettings.RemoteUserIdText"/> into the host's Product User ID, logging an error when the text is not one.
         /// </summary>
         /// <param name="hostUserIdText">The host's Product User ID as text.</param>
         /// <param name="logLevel">The most detailed messages the transport logs.</param>
@@ -726,7 +726,7 @@ namespace Nucleus.Integrations.EOS
             if (hostUserId is not null && hostUserId.IsValid())
                 return hostUserId;
 
-            EosLog.LogError<EosClientSocket>(logLevel, $"[{hostUserIdText}] in [{nameof(EosTransportSettings)}.{nameof(EosTransportSettings.HostUserIdText)}] is not a Product User ID.");
+            EosLog.LogError<EosClientSocket>(logLevel, $"[{hostUserIdText}] in [{nameof(EosTransportSettings)}.{nameof(EosTransportSettings.RemoteUserIdText)}] is not a Product User ID.");
 
             return null;
         }

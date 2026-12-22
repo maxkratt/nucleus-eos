@@ -13,7 +13,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
     /// Shares a host's Product User ID through EOS Lobbies as a short join code that players can read out or type.
     /// </summary>
     /// <remarks>
-    /// The host opens a code with <see cref="OpenAsync"/>, which creates a public lobby named after the code with the host as its only member. A player passes the code to <see cref="FindHostAsync"/>, which reads the lobby's owner without joining it, and sets the answer as <see cref="EosTransport.HostUserId"/>.
+    /// The host opens a code with <see cref="OpenAsync"/>, which creates a public lobby named after the code with the host as its only member. A player passes the code to <see cref="FindHostAsync"/>, which reads the lobby's owner without joining it, and sets the answer as <see cref="EosSockets.RemoteUserId"/>.
     /// The lobby only carries the ID: it does not start, stop or limit the Nucleus session, so open a code once the server runs and close it when the server stops.
     /// The EOS client's policy must allow lobbies. EOS advises against mixing lobbies that choose their own ID, as these do, with lobbies that do not, so a game that already runs its own lobbies should publish the host's ID in those instead.
     /// Use it on the thread that ticks the platform, where EOS raises its callbacks. Dispose it when it is no longer used.
@@ -125,7 +125,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
         /// <summary>
         /// Creates an instance for a platform provider.
         /// </summary>
-        /// <param name="platformProvider">Supplies the platform and the logged-in user, usually the one set as <see cref="EosTransport.PlatformProvider"/>.</param>
+        /// <param name="platformProvider">Supplies the platform and the logged-in user, usually the one set as <see cref="EosSockets.PlatformProvider"/>.</param>
         public EosJoinCodes(IEosPlatformProvider platformProvider)
         {
             _platformProvider = platformProvider ?? throw new ArgumentNullException(nameof(platformProvider));

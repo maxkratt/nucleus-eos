@@ -109,7 +109,7 @@ namespace Nucleus.Integrations.EOS.Tests
         private sealed class UnreadyPlatformProvider : IEosPlatformProvider
         {
             /// <inheritdoc/>
-            public event ReadyHandler? Ready
+            public event BecameReadyHandler? BecameReady
             {
                 add { }
                 remove { }

@@ -37,7 +37,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         [SerializeField]
         [Tooltip("The EOS transport component under the scene's UnityCoreManager.")]
-        private EosNetworkTransport _eosNetworkTransport;
+        private EosTransport _eosTransport;
         /// <summary>
         /// The host and port the Developer Authentication Tool listens on.
         /// </summary>
@@ -92,7 +92,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         private EosJoinCodes? _eosJoinCodes;
         /// <summary>
-        /// The Unity transport manager that owns <see cref="_eosNetworkTransport"/>.
+        /// The Unity transport manager that owns <see cref="_eosTransport"/>.
         /// </summary>
         private UnityTransportManager? _unityTransportManager;
         /// <summary>
@@ -127,7 +127,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// <summary>
         /// The transport once the transport manager has added it, or <see langword="null"/> before the first host or join.
         /// </summary>
-        private EosTransport? _eosTransport;
+        private EosSockets? _eosSockets;
         /// <summary>
         /// The local Product User ID as text, or empty while no user is logged in.
         /// </summary>
@@ -222,15 +222,15 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             CoreManager coreManager = NucleusUnity.CoreManager;
 
-            if (coreManager is null || _eosNetworkTransport == null)
+            if (coreManager is null || _eosTransport == null)
             {
-                Debug.LogError($"[{nameof(EosHostAndJoinSample)}] needs a CoreManager and an assigned [{nameof(EosNetworkTransport)}].");
+                Debug.LogError($"[{nameof(EosHostAndJoinSample)}] needs a CoreManager and an assigned [{nameof(EosTransport)}].");
                 enabled = false;
 
                 return;
             }
 
-            _unityTransportManager = _eosNetworkTransport.GetComponentInParent<UnityTransportManager>();
+            _unityTransportManager = _eosTransport.GetComponentInParent<UnityTransportManager>();
             _transportManager = coreManager.TransportManager;
             _transportManager.ConnectionLocalStateChanged += OnConnectionLocalStateChanged;
             _transportManager.ConnectionRemoteStateChanged += OnConnectionRemoteStateChanged;
@@ -241,7 +241,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             _messageManager.RegisterMessageHandler<PayloadTestMessage>(OnPayloadTestMessageReceived);
 
             _platformProvider = new();
-            _platformProvider.Ready += OnPlatformReady;
+            _platformProvider.BecameReady += OnPlatformReady;
             _eosJoinCodes = new(_platformProvider);
             _eosJoinCodes.CodeLost += OnJoinCodeLost;
 
@@ -379,13 +379,13 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// <remarks>A host lists one line per player; its own client never crosses EOS, so it shows as local.</remarks>
         private void DrawDebug()
         {
-            if (_eosTransport is null)
+            if (_eosSockets is null)
                 return;
 
             SampleGUI.Section("DEBUG");
-            GUILayout.Label($"NAT type: {_eosTransport.NatType}");
+            GUILayout.Label($"NAT type: {_eosSockets.NatType}");
 
-            if (_eosTransport.TryGetPacketQueueInfo(out PacketQueueInfo packetQueueInfo))
+            if (_eosSockets.TryGetPacketQueueInfo(out PacketQueueInfo packetQueueInfo))
             {
                 GUILayout.Label($"Outgoing queue: {packetQueueInfo.OutgoingPacketQueueCurrentSizeBytes} / {packetQueueInfo.OutgoingPacketQueueMaxSizeBytes} bytes ({packetQueueInfo.OutgoingPacketQueueCurrentPacketCount} packets)");
                 GUILayout.Label($"Incoming queue: {packetQueueInfo.IncomingPacketQueueCurrentSizeBytes} / {packetQueueInfo.IncomingPacketQueueMaxSizeBytes} bytes ({packetQueueInfo.IncomingPacketQueueCurrentPacketCount} packets)");
@@ -399,14 +399,14 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             {
                 foreach (Connection remoteConnection in _remoteConnections)
                 {
-                    string pathText = _eosTransport.TryGetNetworkConnectionType(remoteConnection, out NetworkConnectionType networkConnectionType) ? networkConnectionType.ToString() : "local";
+                    string pathText = _eosSockets.TryGetNetworkConnectionType(remoteConnection, out NetworkConnectionType networkConnectionType) ? networkConnectionType.ToString() : "local";
 
                     GUILayout.Label($"Player [{remoteConnection.RemoteAddress}]: {pathText}");
                 }
             }
             else if (_transportManager!.TryGetLocalClientConnection(out Connection clientConnection))
             {
-                string pathText = _eosTransport.TryGetNetworkConnectionType(clientConnection, out NetworkConnectionType networkConnectionType) ? networkConnectionType.ToString() : "not connected";
+                string pathText = _eosSockets.TryGetNetworkConnectionType(clientConnection, out NetworkConnectionType networkConnectionType) ? networkConnectionType.ToString() : "not connected";
 
                 GUILayout.Label($"Host link: {pathText}");
             }
@@ -525,7 +525,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
         /// </summary>
         /// <param name="loginName">The login's name, for the event line.</param>
         /// <param name="result">The login's result.</param>
-        /// <remarks>A login that finds a user already logged in raises no Ready event, so the user is adopted here as well.</remarks>
+        /// <remarks>A login that finds a user already logged in raises no BecameReady event, so the user is adopted here as well.</remarks>
         private void FinishLogin(string loginName, Result result)
         {
             AddEventLine($"The {loginName} login finished with [{result}].");
@@ -544,7 +544,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             try
             {
                 if (await TryPrepareTransportAsync() && this != null)
-                    await _unityTransportManager!.StartHostAsync(_eosNetworkTransport);
+                    await _unityTransportManager!.StartHostAsync(_eosTransport);
             }
             finally
             {
@@ -607,8 +607,8 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
                 if (await TryPrepareTransportAsync() && this != null)
                 {
-                    _eosTransport!.HostUserId = hostUserId;
-                    await _unityTransportManager!.StartClientAsync(_eosNetworkTransport);
+                    _eosSockets!.RemoteUserId = hostUserId;
+                    await _unityTransportManager!.StartClientAsync(_eosTransport);
                 }
             }
             finally
@@ -642,9 +642,9 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             await _unityTransportManager.EnsureAddedAsync();
 
-            EosTransport? eosTransport = _eosNetworkTransport.EosTransport;
+            EosSockets? eosSockets = _eosTransport.EosSockets;
 
-            if (eosTransport is null)
+            if (eosSockets is null)
             {
                 AddEventLine("The EOS transport was not added.");
 
@@ -652,18 +652,18 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
             }
 
             // Stop removes the transport, so the manager may have added a fresh one since the last host or join.
-            if (!ReferenceEquals(eosTransport, _eosTransport))
+            if (!ReferenceEquals(eosSockets, _eosSockets))
             {
-                if (_eosTransport is not null)
-                    _eosTransport.PeerConnectionClosed -= OnPeerConnectionClosed;
+                if (_eosSockets is not null)
+                    _eosSockets.PeerConnectionClosed -= OnPeerConnectionClosed;
 
-                _eosTransport = eosTransport;
-                _eosTransport.PeerConnectionClosed += OnPeerConnectionClosed;
+                _eosSockets = eosSockets;
+                _eosSockets.PeerConnectionClosed += OnPeerConnectionClosed;
             }
 
-            _eosTransport.PlatformProvider = _platformProvider;
-            _eosTransport.Settings.RelayControl = _relayControls[_relayControlIndex];
-            _eosTransport.Settings.OutgoingPacketQueueMaximumBytes = _outgoingQueueMaximumKilobytes == UnlimitedOutgoingQueueKilobytes
+            _eosSockets.PlatformProvider = _platformProvider;
+            _eosSockets.Settings.RelayControl = _relayControls[_relayControlIndex];
+            _eosSockets.Settings.OutgoingPacketQueueMaximumBytes = _outgoingQueueMaximumKilobytes == UnlimitedOutgoingQueueKilobytes
                 ? EosTransportSettings.UnsetPacketQueueMaximumBytes
                 : _outgoingQueueMaximumKilobytes * 1024;
 
@@ -839,8 +839,8 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
                 _transportManager.ConnectionRemoteStateChanged -= OnConnectionRemoteStateChanged;
             }
 
-            if (_eosTransport is not null)
-                _eosTransport.PeerConnectionClosed -= OnPeerConnectionClosed;
+            if (_eosSockets is not null)
+                _eosSockets.PeerConnectionClosed -= OnPeerConnectionClosed;
 
             _messageManager?.UnregisterMessageHandler<PayloadTestMessage>(OnPayloadTestMessageReceived);
 
@@ -858,7 +858,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostAndJoin
 
             if (_platformProvider is not null)
             {
-                _platformProvider.Ready -= OnPlatformReady;
+                _platformProvider.BecameReady -= OnPlatformReady;
                 _platformProvider.Dispose();
             }
         }

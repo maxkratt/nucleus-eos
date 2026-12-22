@@ -388,7 +388,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f22e0fedc1437b4cabf48660ae25427, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Nucleus.Integrations.EOS.Samples.HostAndJoin::Nucleus.Integrations.EOS.Samples.HostAndJoin.EosHostAndJoinSample
-  _eosNetworkTransport: {fileID: 1046931690}
+  _eosTransport: {fileID: 1046931690}
   _devAuthHost: localhost:8888
   _devAuthCredentialName: dev1
   _displayName: Player

@@ -28,7 +28,7 @@ If you use the EOS SDK without PlayEveryWare's plugin, also add `NUCLEUS_EOS` to
 
 ## Quick start
 
-This assumes PlayEveryWare's plugin is configured and the scene has an `EOSManager`, and an `EosNetworkTransport` beside its `UnityTransportManager`. The [setup guide](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md) covers getting there, the other logins, and using EOS without PlayEveryWare's plugin.
+This assumes PlayEveryWare's plugin is configured and the scene has an `EOSManager`, and an `EosTransport` beside its `UnityTransportManager`. The [setup guide](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md) covers getting there, the other logins, and using EOS without PlayEveryWare's plugin.
 
 ```csharp
 using Epic.OnlineServices;
@@ -39,18 +39,18 @@ using Nucleus.Integrations.EOS.PlayEveryWare;
 PlayEveryWarePlatformProvider provider = new();
 Result result = await provider.LoginWithDeviceIdAsync("Player");
 
-// EosTransport is null until the transport manager has added the transport.
+// EosSockets is null until the transport manager has added the transport.
 await unityTransportManager.EnsureAddedAsync();
 
-EosTransport transport = eosNetworkTransport.EosTransport;
-transport.PlatformProvider = provider;
+EosSockets eosSockets = eosTransport.EosSockets;
+eosSockets.PlatformProvider = provider;
 
 // Host. Players need provider.LocalUserId.ToString() to join.
-await unityTransportManager.StartHostAsync(eosNetworkTransport);
+await unityTransportManager.StartHostAsync(eosTransport);
 
 // Or join a host.
-transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
-await unityTransportManager.StartClientAsync(eosNetworkTransport);
+eosSockets.RemoteUserId = ProductUserId.FromString(hostProductUserIdString);
+await unityTransportManager.StartClientAsync(eosTransport);
 ```
 
 Players can also join with a 6 character code instead of a Product User ID; see [join codes](https://github.com/maxkratt/nucleus-eos/blob/master/Documentation~/Setup.md#join-codes).

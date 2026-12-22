@@ -9,7 +9,7 @@ using Nucleus.Transports;
 namespace Nucleus.Integrations.EOS
 {
     /// <summary>
-    /// Carries a host migration session over an <see cref="EosTransport"/> on behalf of a directory: listening, naming where, connecting to somebody else, and leaving.
+    /// Carries a host migration session over an <see cref="EosSockets"/> on behalf of a directory: listening, naming where, connecting to somebody else, and leaving.
     /// </summary>
     /// <remarks>
     /// Noticing the host go, electing who takes over, keeping the world and finding where the session moved to all belong to <see cref="NewfarmHostMigration"/>.
@@ -18,7 +18,7 @@ namespace Nucleus.Integrations.EOS
     public sealed class EosSessionHost : ISessionHost
     {
         /// <inheritdoc/>
-        public string AdapterTag => EosAdapterTag;
+        public string AdapterTag => ProductUserIdAdapterTag;
 
         /// <inheritdoc/>
         /// <remarks>Taken from the logged-in user the first time this is read while hosting, and forgotten once hosting stops.</remarks>
@@ -33,7 +33,7 @@ namespace Nucleus.Integrations.EOS
                     return string.Empty;
                 }
 
-                if (_hostedCredential.Length == 0 && _eosTransport.PlatformProvider?.LocalUserId is { } localUserId)
+                if (_hostedCredential.Length == 0 && _eosSockets.PlatformProvider?.LocalUserId is { } localUserId)
                     _hostedCredential = localUserId.ToString();
 
                 return _hostedCredential;
@@ -61,12 +61,18 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// The tag a session carried over EOS is filed under with a directory.
         /// </summary>
-        public const string EosAdapterTag = "eos-puid";
+        public const string ProductUserIdAdapterTag = "eos-puid";
+
+        /// <summary>
+        /// The former name of <see cref="ProductUserIdAdapterTag"/>.
+        /// </summary>
+        [Obsolete("EosAdapterTag was renamed to ProductUserIdAdapterTag; use ProductUserIdAdapterTag instead.")]
+        public const string EosAdapterTag = ProductUserIdAdapterTag;
 
         /// <summary>
         /// The transport this stands a session up on.
         /// </summary>
-        private readonly EosTransport _eosTransport;
+        private readonly EosSockets _eosSockets;
 
         /// <summary>
         /// The Product User ID of the session this peer is hosting, set the first time it is asked for while hosting.
@@ -76,10 +82,10 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// Creates an adapter over an EOS transport.
         /// </summary>
-        /// <param name="eosTransport">The transport carrying the session.</param>
-        public EosSessionHost(EosTransport eosTransport)
+        /// <param name="eosSockets">The transport carrying the session.</param>
+        public EosSessionHost(EosSockets eosSockets)
         {
-            _eosTransport = eosTransport;
+            _eosSockets = eosSockets;
         }
 
         /// <inheritdoc/>
@@ -91,16 +97,16 @@ namespace Nucleus.Integrations.EOS
         public async Task<SessionHostResult> StartHostingAsync(uint timeoutMilliseconds)
         {
             // Without a Product User ID there is no credential to publish, so nobody could join.
-            if (_eosTransport.PlatformProvider is not { IsReady: true, LocalUserId: { } })
+            if (_eosSockets.PlatformProvider is not { IsReady: true, LocalUserId: { } })
             {
-                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"This peer cannot host the session, because [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] is not set, not ready, or not logged in.");
+                EosLog.LogError<EosSessionHost>(_eosSockets.Settings.LogLevel, $"This peer cannot host the session, because [{nameof(EosSockets)}.{nameof(EosSockets.PlatformProvider)}] is not set, not ready, or not logged in.");
 
                 return SessionHostResult.LocalFailure;
             }
 
             _hostedCredential = string.Empty;
 
-            return await _eosTransport.ConnectAsync(NetworkRole.Server) is ConnectionStateChangeResult.Success ? SessionHostResult.Success : SessionHostResult.LocalFailure;
+            return await _eosSockets.ConnectAsync(NetworkRole.Server) is ConnectionStateChangeResult.Success ? SessionHostResult.Success : SessionHostResult.LocalFailure;
         }
 
         /// <inheritdoc/>
@@ -110,7 +116,7 @@ namespace Nucleus.Integrations.EOS
 
             if (hostUserId is null || !hostUserId.IsValid())
             {
-                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, $"[{credential}] is not a Product User ID, so the join was not tried.");
+                EosLog.LogError<EosSessionHost>(_eosSockets.Settings.LogLevel, $"[{credential}] is not a Product User ID, so the join was not tried.");
 
                 return SessionHostResult.LocalFailure;
             }
@@ -121,24 +127,24 @@ namespace Nucleus.Integrations.EOS
             // While this peer's server runs, its client would pair with that server instead of the host it was sent to.
             if (IsHosting)
             {
-                EosLog.LogError<EosSessionHost>(_eosTransport.Settings.LogLevel, "A join was asked for while this peer is hosting, so it was not tried.");
+                EosLog.LogError<EosSessionHost>(_eosSockets.Settings.LogLevel, "A join was asked for while this peer is hosting, so it was not tried.");
 
                 return SessionHostResult.LocalFailure;
             }
 
-            _eosTransport.HostUserId = hostUserId;
-            _eosTransport.SetNextClientConnectTimeout(timeoutMilliseconds);
+            _eosSockets.RemoteUserId = hostUserId;
+            _eosSockets.SetNextClientConnectTimeout(timeoutMilliseconds);
 
             // The connect returns at once with the client Connecting, and the receive pass settles it.
-            if (await _eosTransport.ConnectAsync(NetworkRole.Client) is not ConnectionStateChangeResult.Success)
+            if (await _eosSockets.ConnectAsync(NetworkRole.Client) is not ConnectionStateChangeResult.Success)
                 return SessionHostResult.LocalFailure;
 
-            if (await _eosTransport.GetClientConnectOutcomeAsync())
+            if (await _eosSockets.GetClientConnectOutcomeAsync())
                 return SessionHostResult.Success;
 
             /* Only a refusal is reported against the host. No answer may be this peer's own network failing, and the directory
              * notices a dead host by its missing heartbeat. */
-            return _eosTransport.IsLastConnectRefused ? SessionHostResult.CredentialRefused : SessionHostResult.LocalFailure;
+            return _eosSockets.IsLastConnectRefused ? SessionHostResult.CredentialRefused : SessionHostResult.LocalFailure;
         }
 
         /// <inheritdoc/>
@@ -147,15 +153,15 @@ namespace Nucleus.Integrations.EOS
             _hostedCredential = string.Empty;
 
             // A transport that has been shut down holds no sockets, and so nothing to stop.
-            if (_eosTransport.TryGetLocalConnection(NetworkRole.Server, out Connection _))
-                await _eosTransport.DisconnectAsync(NetworkRole.Server);
+            if (_eosSockets.TryGetLocalConnection(NetworkRole.Server, out Connection _))
+                await _eosSockets.DisconnectAsync(NetworkRole.Server);
         }
 
         /// <inheritdoc/>
         public async Task LeaveAsync()
         {
-            if (_eosTransport.TryGetLocalConnection(NetworkRole.Client, out Connection _))
-                await _eosTransport.DisconnectAsync(NetworkRole.Client);
+            if (_eosSockets.TryGetLocalConnection(NetworkRole.Client, out Connection _))
+                await _eosSockets.DisconnectAsync(NetworkRole.Client);
         }
 
         /// <summary>
@@ -163,6 +169,6 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <param name="networkRole">Which side to ask about.</param>
         /// <returns><see langword="true"/> when that side is connected.</returns>
-        private bool IsLocalStateConnected(NetworkRole networkRole) => _eosTransport.TryGetLocalConnection(networkRole, out Connection connection) && connection.LocalState is LocalConnectionState.Connected;
+        private bool IsLocalStateConnected(NetworkRole networkRole) => _eosSockets.TryGetLocalConnection(networkRole, out Connection connection) && connection.LocalState is LocalConnectionState.Connected;
     }
 }

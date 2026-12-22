@@ -25,7 +25,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         [SerializeField]
         [Tooltip("The EOS transport component beside the scene's UnityTransportManager.")]
-        private EosNetworkTransport _eosNetworkTransport;
+        private EosTransport _eosTransport;
         /// <summary>
         /// The credential to log in with through the Developer Authentication Tool, or empty to log in with this device's Device ID.
         /// </summary>
@@ -49,7 +49,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         /// </summary>
         private EosJoinCodes? _eosJoinCodes;
         /// <summary>
-        /// The manager that owns <see cref="_eosNetworkTransport"/>.
+        /// The manager that owns <see cref="_eosTransport"/>.
         /// </summary>
         private UnityTransportManager? _unityTransportManager;
         /// <summary>
@@ -85,15 +85,15 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         {
             CoreManager coreManager = NucleusUnity.CoreManager;
 
-            if (coreManager is null || _eosNetworkTransport == null)
+            if (coreManager is null || _eosTransport == null)
             {
-                Debug.LogError($"[{nameof(EosQuickStartSample)}] needs a CoreManager and an assigned [{nameof(EosNetworkTransport)}].");
+                Debug.LogError($"[{nameof(EosQuickStartSample)}] needs a CoreManager and an assigned [{nameof(EosTransport)}].");
                 enabled = false;
 
                 return;
             }
 
-            _unityTransportManager = _eosNetworkTransport.GetComponentInParent<UnityTransportManager>();
+            _unityTransportManager = _eosTransport.GetComponentInParent<UnityTransportManager>();
             _transportManager = coreManager.TransportManager;
             _transportManager.ConnectionLocalStateChanged += OnConnectionLocalStateChanged;
 
@@ -173,7 +173,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
             _isBusy = true;
 
             await PrepareTransportAsync();
-            await _unityTransportManager!.StartHostAsync(_eosNetworkTransport);
+            await _unityTransportManager!.StartHostAsync(_eosTransport);
 
             if (this == null)
                 return;
@@ -211,8 +211,8 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
 
                 await PrepareTransportAsync();
 
-                _eosNetworkTransport.EosTransport!.HostUserId = eosHostLookup.HostUserId;
-                await _unityTransportManager!.StartClientAsync(_eosNetworkTransport);
+                _eosTransport.EosSockets!.RemoteUserId = eosHostLookup.HostUserId;
+                await _unityTransportManager!.StartClientAsync(_eosTransport);
             }
             else
             {
@@ -244,7 +244,7 @@ namespace Nucleus.Integrations.EOS.Samples.QuickStart
         {
             await _unityTransportManager!.EnsureAddedAsync();
 
-            _eosNetworkTransport.EosTransport!.PlatformProvider = _platformProvider;
+            _eosTransport.EosSockets!.PlatformProvider = _platformProvider;
         }
 
         /// <summary>

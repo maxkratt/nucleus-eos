@@ -13,7 +13,7 @@ namespace Nucleus.Integrations.EOS.Lobbies
         /// </summary>
         public readonly Result Result;
         /// <summary>
-        /// The host's Product User ID, to set as <see cref="EosTransport.HostUserId"/>, or <see langword="null"/> unless <see cref="Result"/> is a success.
+        /// The host's Product User ID, to set as <see cref="EosSockets.RemoteUserId"/>, or <see langword="null"/> unless <see cref="Result"/> is a success.
         /// </summary>
         public readonly ProductUserId? HostUserId;
 

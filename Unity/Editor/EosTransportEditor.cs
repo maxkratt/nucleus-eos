@@ -9,14 +9,14 @@ using UnityEngine;
 namespace Nucleus.Integrations.EOS.Unity.Editor
 {
     /// <summary>
-    /// Inspector presentation for <see cref="EosNetworkTransport"/>. While a server runs, a row at the top shows this peer's Product User
+    /// Inspector presentation for <see cref="EosTransport"/>. While a server runs, a row at the top shows this peer's Product User
     /// ID with a button that copies it, and live rows show the link, the players' paths and the packet queues. Settings follow under
     /// Connection and Session headers, with the timeout, queue limits and log level in a collapsed Advanced section. While playing the
     /// settings are greyed out, since they were read when the transport was added.
     /// </summary>
-    [CustomEditor(typeof(EosNetworkTransport))]
+    [CustomEditor(typeof(EosTransport))]
     [CanEditMultipleObjects]
-    public class EosNetworkTransportEditor : UnityEditor.Editor
+    public class EosTransportEditor : UnityEditor.Editor
     {
         /// <summary>
         /// The editor time, in seconds, at which the runtime readout is next refreshed.
@@ -35,9 +35,9 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         /// </summary>
         private string _hostIdRowText = string.Empty;
         /// <summary>
-        /// The text of the row showing the path of this peer's client link to its host, or empty while the client has no EOS link to read.
+        /// The text of the row showing the path of this peer's client connection to its host, or empty while the client has no EOS connection to read.
         /// </summary>
-        private string _linkRowText = string.Empty;
+        private string _connectionRowText = string.Empty;
         /// <summary>
         /// The text of the row counting the players reached directly and through Epic's relays, or empty while no server runs.
         /// </summary>
@@ -157,25 +157,25 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
         private void RefreshServerRow()
         {
             _hostIdRowText = string.Empty;
-            _linkRowText = string.Empty;
+            _connectionRowText = string.Empty;
             _playersRowText = string.Empty;
             _queuesRowText = string.Empty;
 
-            if (!Application.isPlaying || target is not EosNetworkTransport { EosTransport: { CoreManager: { } } eosTransport })
+            if (!Application.isPlaying || target is not EosTransport { EosSockets: { CoreManager: { } } eosSockets })
                 return;
 
-            if (eosTransport.PlatformProvider is not { IsReady: true, LocalUserId: { } localUserId })
+            if (eosSockets.PlatformProvider is not { IsReady: true, LocalUserId: { } localUserId })
                 return;
 
-            TransportManager transportManager = eosTransport.CoreManager.TransportManager;
+            TransportManager transportManager = eosSockets.CoreManager.TransportManager;
 
-            if (eosTransport.TryGetPacketQueueInfo(out PacketQueueInfo packetQueueInfo))
+            if (eosSockets.TryGetPacketQueueInfo(out PacketQueueInfo packetQueueInfo))
                 _queuesRowText = $"{packetQueueInfo.OutgoingPacketQueueCurrentSizeBytes} B out ({packetQueueInfo.OutgoingPacketQueueCurrentPacketCount}) · {packetQueueInfo.IncomingPacketQueueCurrentSizeBytes} B in ({packetQueueInfo.IncomingPacketQueueCurrentPacketCount})";
 
             if (!transportManager.IsServerStarted)
             {
-                if (transportManager.TryGetLocalClientConnection(out Connection clientConnection) && eosTransport.TryGetNetworkConnectionType(clientConnection, out NetworkConnectionType clientNetworkConnectionType))
-                    _linkRowText = DescribeNetworkConnectionType(clientNetworkConnectionType);
+                if (transportManager.TryGetLocalClientConnection(out Connection clientConnection) && eosSockets.TryGetNetworkConnectionType(clientConnection, out NetworkConnectionType clientNetworkConnectionType))
+                    _connectionRowText = DescribeNetworkConnectionType(clientNetworkConnectionType);
 
                 return;
             }
@@ -194,7 +194,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
             // The host's own client never crosses EOS, so it reports no path and is left out of the counts.
             foreach (Connection connection in transportManager.ActiveConnections)
             {
-                if (!eosTransport.TryGetNetworkConnectionType(connection, out NetworkConnectionType networkConnectionType))
+                if (!eosSockets.TryGetNetworkConnectionType(connection, out NetworkConnectionType networkConnectionType))
                     continue;
 
                 if (networkConnectionType is NetworkConnectionType.DirectConnection)
@@ -221,8 +221,8 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
                     EditorGUIUtility.systemCopyBuffer = _hostIdRowText;
             }
 
-            if (_linkRowText.Length > 0)
-                EditorGUILayout.LabelField("Link to Host", _linkRowText);
+            if (_connectionRowText.Length > 0)
+                EditorGUILayout.LabelField("Connection to Host", _connectionRowText);
 
             if (_playersRowText.Length > 0)
                 EditorGUILayout.LabelField("Players", _playersRowText);
@@ -257,7 +257,7 @@ namespace Nucleus.Integrations.EOS.Unity.Editor
             if (!hostUserIdTextSerializedProperty.hasMultipleDifferentValues && !IsProductUserIdTextOrEmpty(hostUserIdTextSerializedProperty.stringValue))
                 EditorGUILayout.HelpBox($"A Product User ID is {ProductUserIdTextLength} characters of 0 to 9 and a to f. A client cannot join with this one.", MessageType.Warning);
 
-            EditorGUILayout.HelpBox("To join a host, enter its Product User ID above or set EosTransport.HostUserId in code. If both are set, the code value is used. The platform provider must be set in code before connecting.", MessageType.None);
+            EditorGUILayout.HelpBox("To join a host, enter its Product User ID above or set EosSockets.RemoteUserId in code. If both are set, the code value is used. The platform provider must be set in code before connecting.", MessageType.None);
         }
 
         /// <summary>

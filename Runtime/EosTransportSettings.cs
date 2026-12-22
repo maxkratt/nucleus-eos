@@ -1,4 +1,5 @@
 #nullable enable annotations
+using System;
 using CodeBoost.Logging;
 using Epic.OnlineServices.P2P;
 
@@ -39,13 +40,19 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         public ulong OutgoingPacketQueueMaximumBytes;
         /// <summary>
-        /// The Product User ID of the host a client connects to, as text, or empty to leave the host to <see cref="EosTransport.HostUserId"/>.
+        /// The Product User ID of the host a client connects to, as text, or empty to leave the host to <see cref="EosSockets.RemoteUserId"/>.
         /// </summary>
         /// <remarks>
-        /// Parsed when the client connects and only while <see cref="EosTransport.HostUserId"/> is <see langword="null"/>, so a host set in code wins.
+        /// Parsed when the client connects and only while <see cref="EosSockets.RemoteUserId"/> is <see langword="null"/>, so a host set in code wins.
         /// It is held as text because turning it into a ProductUserId calls into the native EOS library, which may not be loaded until the platform exists.
         /// </remarks>
-        public string HostUserIdText;
+        public string RemoteUserIdText;
+
+        /// <summary>
+        /// The former name of <see cref="RemoteUserIdText"/>.
+        /// </summary>
+        [Obsolete("HostUserIdText was renamed to RemoteUserIdText; use RemoteUserIdText instead.")]
+        public string HostUserIdText { get => RemoteUserIdText; set => RemoteUserIdText = value; }
         /// <summary>
         /// The most detailed messages the transport logs: <see cref="LoggerLevel.Information"/> logs everything, <see cref="LoggerLevel.Error"/> only errors and <see cref="LoggerLevel.Disabled"/> nothing.
         /// </summary>
@@ -57,7 +64,7 @@ namespace Nucleus.Integrations.EOS
         public static EosTransportSettings Default => new()
         {
             SocketName = DefaultSocketName,
-            HostUserIdText = string.Empty,
+            RemoteUserIdText = string.Empty,
             LogLevel = LoggerLevel.Information,
             RelayControl = RelayControl.AllowRelays,
             IncomingPacketQueueMaximumBytes = UnsetPacketQueueMaximumBytes,

@@ -16,7 +16,7 @@ using Nucleus.Transports.Sockets;
 namespace Nucleus.Integrations.EOS
 {
     /// <summary>
-    /// The host's side of an <see cref="EosTransport"/>. Listens for connection requests on the socket name, accepts or refuses each, and gives every connected player a Nucleus Connection.
+    /// The host's side of an <see cref="EosSockets"/>. Listens for connection requests on the socket name, accepts or refuses each, and gives every connected player a Nucleus Connection.
     /// </summary>
     /// <remarks>
     /// Every EOS notification is queued by <see cref="EosP2PSocket"/> during the platform's Tick and applied in <see cref="ReceivePackets"/>, on the network loop thread, so engine events are only ever raised there.
@@ -120,7 +120,7 @@ namespace Nucleus.Integrations.EOS
         /// The most detailed messages the transport logs, read from the transport's settings.
         /// </summary>
         /// <remarks>Read at each log site rather than kept, so a change to the settings applies at once; logs are cold paths.</remarks>
-        private LoggerLevel _logLevel => ((EosTransport)Transport).Settings.LogLevel;
+        private LoggerLevel _logLevel => ((EosSockets)Transport).Settings.LogLevel;
 
         /// <summary>
         /// How long a kicked peer's EOS connection is held open for the kick's reason to arrive, in seconds.
@@ -149,7 +149,7 @@ namespace Nucleus.Integrations.EOS
         /// <param name="localUserId">This peer's Product User ID, which is the paired client's address.</param>
         /// <returns><see langword="true"/> when the engine admitted the client.</returns>
         /// <remarks>
-        /// The server sees its own client arrive as any other, so authentication and spawning treat it alike. It skips the connection cap and <see cref="EosTransport.ConnectionRequestCheck"/>, since it never crosses EOS.
+        /// The server sees its own client arrive as any other, so authentication and spawning treat it alike. It skips the connection cap and <see cref="EosSockets.ConnectingClientValidator"/>, since it never crosses EOS.
         /// The pairing is recorded before the engine hears of the client, because admitting it runs its authentication synchronously, and the reply that admits it is sent from there.
         /// </remarks>
         internal bool TryPairLocalClient(ProductUserId localUserId)
@@ -161,7 +161,7 @@ namespace Nucleus.Integrations.EOS
                 return false;
             }
 
-            Connection connection = ((EosTransport)Transport).ClientSocket.Connection;
+            Connection connection = ((EosSockets)Transport).ClientSocket.Connection;
             connection.SetRemoteAddress(localUserId.ToString());
 
             _pairedClientConnection = connection;
@@ -187,7 +187,7 @@ namespace Nucleus.Integrations.EOS
         /// <summary>
         /// Tells the engine this peer's own client has left the server, if it was paired.
         /// </summary>
-        /// <remarks>Called while the client link's Connection still names its roster entry, before the client socket walks its link down. Never raises <see cref="EosTransport.PeerConnectionClosed"/>.</remarks>
+        /// <remarks>Called while the client link's Connection still names its roster entry, before the client socket walks its link down. Never raises <see cref="EosSockets.PeerConnectionClosed"/>.</remarks>
         internal void UnpairLocalClient()
         {
             if (_pairedClientConnection is null)
@@ -256,16 +256,16 @@ namespace Nucleus.Integrations.EOS
             if (State is not LocalConnectionState.Disconnected)
                 return GetResultTask(ConnectionStateChangeResult.AlreadyInState);
 
-            EosTransport eosTransport = (EosTransport)Transport;
+            EosSockets eosSockets = (EosSockets)Transport;
 
-            if (eosTransport.PlatformProvider is not { IsReady: true, PlatformInterface: { } platformInterface, LocalUserId: { } localUserId })
+            if (eosSockets.PlatformProvider is not { IsReady: true, PlatformInterface: { } platformInterface, LocalUserId: { } localUserId })
             {
-                EosLog.LogError<EosServerSocket>(_logLevel, $"The [{nameof(EosTransport)}.{nameof(EosTransport.PlatformProvider)}] must be set and ready before the server starts.");
+                EosLog.LogError<EosServerSocket>(_logLevel, $"The [{nameof(EosSockets)}.{nameof(EosSockets.PlatformProvider)}] must be set and ready before the server starts.");
 
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
             }
 
-            EosClientSocket clientSocket = eosTransport.ClientSocket;
+            EosClientSocket clientSocket = eosSockets.ClientSocket;
 
             if (clientSocket.State is not LocalConnectionState.Disconnected)
             {
@@ -276,10 +276,10 @@ namespace Nucleus.Integrations.EOS
 
             RecycleConnection();
 
-            if (!_p2pSocket.TryOpen(platformInterface, localUserId, eosTransport.Settings, isListeningForConnectionRequests: true))
+            if (!_p2pSocket.TryOpen(platformInterface, localUserId, eosSockets.Settings, isListeningForConnectionRequests: true))
                 return GetResultTask(ConnectionStateChangeResult.UnspecifiedError);
 
-            eosTransport.QueryNatTypeIfUnknown();
+            eosSockets.QueryNatTypeIfUnknown();
 
             if (!TryDriveLocalStateTo(NetworkRole.Server, LocalConnectionState.Connected))
             {
@@ -303,7 +303,7 @@ namespace Nucleus.Integrations.EOS
 
             /* A host's own client loses its server with it, as it would over a socket. */
             if (_pairedClientConnection is not null)
-                ((EosTransport)Transport).ClientSocket.TryDisconnectLocallyPaired();
+                ((EosSockets)Transport).ClientSocket.TryDisconnectLocallyPaired();
 
             foreach (ProductUserId remoteUserId in _connectionsByRemoteUserId.Keys)
                 _p2pSocket.CloseConnection(remoteUserId);
@@ -382,7 +382,7 @@ namespace Nucleus.Integrations.EOS
             /* Checked before the id lookup: the borrowed Connection's SocketId can collide with a remote peer's. */
             if (State is LocalConnectionState.Connected && _pairedClientConnection is not null && ReferenceEquals(outgoingPacket.Receiver, _pairedClientConnection))
             {
-                ((EosTransport)Transport).ClientSocket.EnqueueLocalPacket(new(CopyIntoOwnedPayload(outgoingPacket.Payload, out _), outgoingPacket.Channel, Connection));
+                ((EosSockets)Transport).ClientSocket.EnqueueLocalPacket(new(CopyIntoOwnedPayload(outgoingPacket.Payload, out _), outgoingPacket.Channel, Connection));
                 Managers.Transports.TransportManager.NotifyPacketOffloaded(outgoingPacket);
 
                 return;
@@ -502,7 +502,7 @@ namespace Nucleus.Integrations.EOS
         }
 
         /// <summary>
-        /// Accepts a connection request made on a client session socket, or refuses it when the server is full or <see cref="EosTransport.ConnectionRequestCheck"/> says no.
+        /// Accepts a connection request made on a client session socket, or refuses it when the server is full or <see cref="EosSockets.ConnectingClientValidator"/> says no.
         /// </summary>
         /// <param name="remoteUserId">The Product User ID asking to connect.</param>
         /// <param name="socketName">The socket name the request came on.</param>
@@ -547,9 +547,9 @@ namespace Nucleus.Integrations.EOS
                 return;
             }
 
-            if (((EosTransport)Transport).ConnectionRequestCheck is { } connectionRequestCheck && !connectionRequestCheck(remoteUserId))
+            if (((EosSockets)Transport).ConnectingClientValidator is { } connectionRequestCheck && !connectionRequestCheck(remoteUserId))
             {
-                EosLog.LogInformation<EosServerSocket>(_logLevel, $"Refused a connection request from [{remoteUserId}] because [{nameof(EosTransport)}.{nameof(EosTransport.ConnectionRequestCheck)}] declined it.");
+                EosLog.LogInformation<EosServerSocket>(_logLevel, $"Refused a connection request from [{remoteUserId}] because [{nameof(EosSockets)}.{nameof(EosSockets.ConnectingClientValidator)}] declined it.");
                 _p2pSocket.RefuseConnection(remoteUserId, socketName!);
 
                 return;
@@ -578,11 +578,11 @@ namespace Nucleus.Integrations.EOS
 
             if (_acceptedRemoteUserIds.Remove(remoteUserId))
             {
-                ((EosTransport)Transport).NotifyPeerConnectionClosed(connection: null, remoteUserId, ConnectionClosedReason.ClosedByPeer);
+                ((EosSockets)Transport).NotifyPeerConnectionClosed(connection: null, remoteUserId, ConnectionClosedReason.ClosedByPeer);
             }
             else if (_connectionsByRemoteUserId.TryGetValue(remoteUserId, out Connection connection))
             {
-                ((EosTransport)Transport).NotifyPeerConnectionClosed(connection, remoteUserId, ConnectionClosedReason.ClosedByPeer);
+                ((EosSockets)Transport).NotifyPeerConnectionClosed(connection, remoteUserId, ConnectionClosedReason.ClosedByPeer);
 
                 /* As in HandleConnectionClosed: a handler may have shut the transport down or released the peer itself. */
                 if (TransportManager is not null && _connectionsByRemoteUserId.TryGetValue(remoteUserId, out Connection currentConnection) && currentConnection == connection)
@@ -685,7 +685,7 @@ namespace Nucleus.Integrations.EOS
             if (_acceptedRemoteUserIds.Remove(remoteUserId))
             {
                 EosLog.LogInformation<EosServerSocket>(_logLevel, $"The peer [{remoteUserId}] did not finish connecting: [{connectionClosedReason}].");
-                ((EosTransport)Transport).NotifyPeerConnectionClosed(connection: null, remoteUserId, connectionClosedReason);
+                ((EosSockets)Transport).NotifyPeerConnectionClosed(connection: null, remoteUserId, connectionClosedReason);
 
                 return;
             }
@@ -694,7 +694,7 @@ namespace Nucleus.Integrations.EOS
                 return;
 
             EosLog.LogInformation<EosServerSocket>(_logLevel, $"The EOS connection with [{remoteUserId}] closed: [{connectionClosedReason}].");
-            ((EosTransport)Transport).NotifyPeerConnectionClosed(connection, remoteUserId, connectionClosedReason);
+            ((EosSockets)Transport).NotifyPeerConnectionClosed(connection, remoteUserId, connectionClosedReason);
 
             /* A handler that shut the transport down has returned this socket, and one that disconnected the peer or the server has already released it.
              * Either way the Connection is back in its pool, so it is released here only while it is still this peer's entry. */
@@ -783,7 +783,7 @@ namespace Nucleus.Integrations.EOS
         /// <remarks>The client's link is dropped once the packets the server already handed over, a kick's reason among them, have dispatched.</remarks>
         private void DropPairedClient()
         {
-            ((EosTransport)Transport).ClientSocket.NotifyLocalPairingStopped();
+            ((EosSockets)Transport).ClientSocket.NotifyLocalPairingStopped();
             UnpairLocalClient();
         }
 

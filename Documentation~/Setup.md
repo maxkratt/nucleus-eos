@@ -26,7 +26,7 @@ PlayEveryWare's own [configuration guide](https://github.com/EOS-Contrib/eos_plu
 ## 3. The transport
 
 1. Install Nucleus EOS. In the Package Manager, **+ > Install package from git URL**, add `https://github.com/maxkratt/nucleus-eos.git#nucleus-0.8.0`. With PlayEveryWare installed it compiles on its own.
-2. Add the transport component. Add an `EosNetworkTransport` beside the scene's `UnityTransportManager`. Its fields are the socket name, the relay mode, the host to join, the maximum connections, the connecting timeout, the EOS packet queue caps and the log level. While playing, a host's Product User ID appears at the top of its inspector with a Copy button, above live rows for the link, the players and the packet queues. The host and every player must use the same socket name and relay mode.
+2. Add the transport component. Add an `EosTransport` beside the scene's `UnityTransportManager`. Its fields are the socket name, the relay mode, the host to join, the maximum connections, the connecting timeout, the EOS packet queue caps and the log level. While playing, a host's Product User ID appears at the top of its inspector with a Copy button, above live rows for the link, the players and the packet queues. The host and every player must use the same socket name and relay mode.
 3. Log in and hand the transport a provider. Create the provider before logging in, then pick one login:
 
 ```csharp
@@ -42,21 +42,21 @@ Result result = await provider.LoginWithDeviceIdAsync("Player");
 // Result result = await provider.LoginWithDevAuthAsync("localhost:8888", "Player1");
 // Result result = await provider.LoginWithEpicAccountAsync();
 
-// EosNetworkTransport.EosTransport is null until the transport manager has added the transport.
+// EosTransport.EosSockets is null until the transport manager has added the transport.
 await unityTransportManager.EnsureAddedAsync();
 
-EosTransport transport = eosNetworkTransport.EosTransport;
-transport.PlatformProvider = provider;
+EosSockets eosSockets = eosTransport.EosSockets;
+eosSockets.PlatformProvider = provider;
 ```
 
-4. Host or join. The host starts with `unityTransportManager.StartHostAsync(eosNetworkTransport)`, and shares its Product User ID (`provider.LocalUserId.ToString()`) with its players. A player sets the host's ID, then starts its client:
+4. Host or join. The host starts with `unityTransportManager.StartHostAsync(eosTransport)`, and shares its Product User ID (`provider.LocalUserId.ToString()`) with its players. A player sets the host's ID, then starts its client:
 
 ```csharp
-transport.HostUserId = ProductUserId.FromString(hostProductUserIdString);
-await unityTransportManager.StartClientAsync(eosNetworkTransport);
+eosSockets.RemoteUserId = ProductUserId.FromString(hostProductUserIdString);
+await unityTransportManager.StartClientAsync(eosTransport);
 ```
 
-For a fixed host, such as a test against your own machine, type its ID into **Host to Join** on the component instead. A `HostUserId` set in code wins over it.
+For a fixed host, such as a test against your own machine, type its ID into **Host to Join** on the component instead. A `RemoteUserId` set in code wins over it.
 
 How players learn the host's ID is up to the game: a join code, described next, a friend invite, or the Newfarm directory that host migration uses.
 
@@ -75,13 +75,13 @@ string code = joinCodes.Code;
 EosHostLookup lookup = await joinCodes.FindHostAsync(typedCode);
 
 if (lookup.Result is Result.Success)
-    transport.HostUserId = lookup.HostUserId;
+    eosSockets.RemoteUserId = lookup.HostUserId;
 ```
 
 - The client policy must allow lobbies. The predefined Peer2Peer policy does. A custom policy needs the Lobbies actions `connect`, `readLobby` and `findLobbies`; without them EOS answers `ClientPolicyMissingAction`.
 - The code does not follow the server. Open it once the server runs, close it with `CloseAsync` when the server stops, and dispose the object when done.
 - `CodeLost` reports that EOS closed the lobby on its own. Connected players stay connected; open a new code to let more in.
-- A code is not a password: anyone who has it or guesses it finds the host. Refuse players with `ConnectionRequestCheck` or an authenticator.
+- A code is not a password: anyone who has it or guesses it finds the host. Refuse players with `ConnectingClientValidator` or an authenticator.
 - After a host migration the old code is gone, so the new host opens its own.
 - Epic advises against mixing lobbies that choose their own ID, as these do, with lobbies that do not. If your game already runs its own lobbies, put the host's ID in those instead.
 
@@ -89,7 +89,7 @@ if (lookup.Result is Result.Success)
 
 Host migration keeps a session alive when its host leaves or crashes: a remaining player takes over, and the others reconnect to it by its Product User ID. It needs Nucleus Pro. With a Free `Nucleus.dll` the component still compiles, but every session call returns `false`.
 
-1. Add an `EosHostMigration` beside the `EosNetworkTransport`, on the same GameObject. Having it there is what turns host migration on.
+1. Add an `EosHostMigration` beside the `EosTransport`, on the same GameObject. Having it there is what turns host migration on.
 2. Choose the directory. Sessions are registered with a Newfarm directory, which tells the players who hosts next. **Directory Address** and **Directory Port** start at the public one, `newfarm.nucleus-networking.com` on port 47778. To use your own, set them before the transport is added.
 3. Log every player in to the same EOS product before it hosts or joins, since any of them may become the host.
 4. Host and join as in [The transport](#3-the-transport). A server opens its session once it is running, and each client is told which session it is in when it authenticates.
@@ -144,7 +144,7 @@ using Nucleus.Integrations.EOS;
 
 public sealed class GamePlatformProvider : IEosPlatformProvider
 {
-    public event ReadyHandler? Ready;
+    public event BecameReadyHandler? BecameReady;
     public event ReleasingHandler? Releasing;
 
     public PlatformInterface? PlatformInterface { get; private set; }
@@ -157,7 +157,7 @@ public sealed class GamePlatformProvider : IEosPlatformProvider
         PlatformInterface = platformInterface;
         LocalUserId = loginCallbackInfo.LocalUserId;
 
-        Ready?.Invoke(this);
+        BecameReady?.Invoke(this);
     }
 
     // Call just before releasing the platform.
@@ -184,7 +184,7 @@ using UnityEngine;
 public class GameEosLogin : MonoBehaviour
 {
     [SerializeField]
-    private EosNetworkTransport _eosNetworkTransport;
+    private EosTransport _eosTransport;
     private readonly GamePlatformProvider _gamePlatformProvider = new();
     private PlatformInterface _platformInterface;
 
@@ -210,7 +210,7 @@ public class GameEosLogin : MonoBehaviour
         _gamePlatformProvider.SetLoggedIn(_platformInterface, loginCallbackInfo);
 
         // The transport manager must have added the transport by now.
-        _eosNetworkTransport.EosTransport!.PlatformProvider = _gamePlatformProvider;
+        _eosTransport.EosSockets!.PlatformProvider = _gamePlatformProvider;
     }
 
     private void Update() => _platformInterface?.Tick();

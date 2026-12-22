@@ -38,7 +38,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// </summary>
         [SerializeField]
         [Tooltip("The EOS transport component beside the scene's UnityTransportManager.")]
-        private EosNetworkTransport _eosNetworkTransport;
+        private EosTransport _eosTransport;
         /// <summary>
         /// The host migration component beside the transport.
         /// </summary>
@@ -75,7 +75,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         /// </summary>
         private PlayEveryWarePlatformProvider? _platformProvider;
         /// <summary>
-        /// The manager that owns <see cref="_eosNetworkTransport"/>.
+        /// The manager that owns <see cref="_eosTransport"/>.
         /// </summary>
         private UnityTransportManager? _unityTransportManager;
         /// <summary>
@@ -135,7 +135,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         {
             CoreManager coreManager = NucleusUnity.CoreManager;
 
-            if (coreManager is null || _eosNetworkTransport == null || _eosHostMigration == null || _avatarPrefab == null || _orbiterPrefab == null)
+            if (coreManager is null || _eosTransport == null || _eosHostMigration == null || _avatarPrefab == null || _orbiterPrefab == null)
             {
                 Debug.LogError($"[{nameof(EosHostMigrationSample)}] needs a CoreManager and every reference in its inspector assigned.");
                 enabled = false;
@@ -143,7 +143,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
                 return;
             }
 
-            _unityTransportManager = _eosNetworkTransport.GetComponentInParent<UnityTransportManager>();
+            _unityTransportManager = _eosTransport.GetComponentInParent<UnityTransportManager>();
             _transportManager = coreManager.TransportManager;
             _transportManager.ConnectionLocalStateChanged += OnConnectionLocalStateChanged;
             _serverManager = coreManager.ServerManager;
@@ -293,7 +293,7 @@ namespace Nucleus.Integrations.EOS.Samples.HostMigration
         {
             await _unityTransportManager!.EnsureAddedAsync();
 
-            _eosNetworkTransport.EosTransport!.PlatformProvider = _platformProvider;
+            _eosTransport.EosSockets!.PlatformProvider = _platformProvider;
 
             if (ReferenceEquals(_newfarmHostMigration, _eosHostMigration.Migration))
                 return;

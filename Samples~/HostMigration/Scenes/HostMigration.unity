@@ -193,7 +193,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 24637982077c5c944a25b23a06fd603a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Nucleus.Integrations.EOS.Samples.HostMigration::Nucleus.Integrations.EOS.Samples.HostMigration.EosHostMigrationSample
-  _eosNetworkTransport: {fileID: 837482563}
+  _eosTransport: {fileID: 837482563}
   _eosHostMigration: {fileID: 837482562}
   _avatarPrefab: {fileID: 5893310210203850603, guid: aafb4c805142a2444a9769572f5eb2e8, type: 3}
   _orbiterPrefab: {fileID: 8059959892729094528, guid: 7f14c694757532f438331665d45346c4, type: 3}

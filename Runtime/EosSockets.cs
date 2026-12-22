@@ -12,12 +12,12 @@ namespace Nucleus.Integrations.EOS
     /// A Transport that connects players through Epic Online Services peer-to-peer sockets, with NAT punch-through and Epic's relay as the fallback.
     /// </summary>
     /// <remarks>
-    /// The host runs the server half, and players reach it by its Product User ID, which they set as <see cref="HostUserId"/> before connecting a client.
+    /// The host runs the server half, and players reach it by its Product User ID, which they set as <see cref="RemoteUserId"/> before connecting a client.
     /// Both halves need <see cref="PlatformProvider"/>. The transport never creates, ticks or logs in to the platform.
     /// Reliable payloads larger than one EOS packet are split and rebuilt by the transport; unreliable ones Nucleus already keeps within <see cref="EosTransportSettings.MaximumTransmissionUnit"/>.
-    /// The host's own client pairs with its server in process and never crosses EOS. <see cref="HostUserId"/> is ignored while this peer's server runs, and <see cref="PeerConnectionClosed"/> is never raised for the host's own client.
+    /// The host's own client pairs with its server in process and never crosses EOS. <see cref="RemoteUserId"/> is ignored while this peer's server runs, and <see cref="PeerConnectionClosed"/> is never raised for the host's own client.
     /// </remarks>
-    public class EosTransport : SocketPairTransport<EosServerSocket, EosClientSocket>
+    public class EosSockets : SocketPairTransport<EosServerSocket, EosClientSocket>
     {
         /// <summary>
         /// EOS has closed a link, or a client gave up connecting.
@@ -56,6 +56,13 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <param name="remoteUserId">The Product User ID asking to connect.</param>
         /// <returns><see langword="true"/> to accept the request; <see langword="false"/> to refuse it.</returns>
+        public delegate bool ConnectingClientValidatorHandler(ProductUserId remoteUserId);
+        /// <summary>
+        /// The former name of <see cref="ConnectingClientValidatorHandler"/>.
+        /// </summary>
+        /// <param name="remoteUserId">The Product User ID asking to connect.</param>
+        /// <returns><see langword="true"/> to accept the request; <see langword="false"/> to refuse it.</returns>
+        [Obsolete("ConnectionRequestCheckHandler was renamed to ConnectingClientValidatorHandler; use ConnectingClientValidatorHandler instead.")]
         public delegate bool ConnectionRequestCheckHandler(ProductUserId remoteUserId);
 
         /// <summary>
@@ -75,7 +82,7 @@ namespace Nucleus.Integrations.EOS
 
                 if (_platformProvider is not null)
                 {
-                    _platformProvider.Ready -= OnPlatformProviderReady;
+                    _platformProvider.BecameReady -= OnPlatformProviderReady;
                     _platformProvider.Releasing -= OnPlatformProviderReleasing;
                 }
 
@@ -88,7 +95,7 @@ namespace Nucleus.Integrations.EOS
                 if (_platformProvider is null)
                     return;
 
-                _platformProvider.Ready += OnPlatformProviderReady;
+                _platformProvider.BecameReady += OnPlatformProviderReady;
                 _platformProvider.Releasing += OnPlatformProviderReleasing;
 
                 /* A provider that became ready before it was assigned raises nothing to subscribe to, so adopt its platform. */
@@ -111,9 +118,15 @@ namespace Nucleus.Integrations.EOS
         /// </summary>
         /// <remarks>
         /// Read when the client connects; unused by the server.
-        /// While it is <see langword="null"/>, the client parses <see cref="EosTransportSettings.HostUserIdText"/> instead.
+        /// While it is <see langword="null"/>, the client parses <see cref="EosTransportSettings.RemoteUserIdText"/> instead.
         /// </remarks>
-        public ProductUserId? HostUserId;
+        public ProductUserId? RemoteUserId;
+
+        /// <summary>
+        /// The former name of <see cref="RemoteUserId"/>.
+        /// </summary>
+        [Obsolete("HostUserId was renamed to RemoteUserId; use RemoteUserId instead.")]
+        public ProductUserId? HostUserId { get => RemoteUserId; set => RemoteUserId = value; }
 
         /// <summary>
         /// The settings of the transport that Nucleus has no field of its own for.
@@ -128,7 +141,17 @@ namespace Nucleus.Integrations.EOS
         /// Called on the network loop thread, before the EOS connection opens.
         /// Nucleus's own IClientAuthenticator can also refuse a player by Product User ID, since each client Connection's RemoteAddress holds it; this check refuses one earlier, before it takes a connection.
         /// </remarks>
-        public ConnectionRequestCheckHandler? ConnectionRequestCheck;
+        public ConnectingClientValidatorHandler? ConnectingClientValidator;
+
+        /// <summary>
+        /// The former name of <see cref="ConnectingClientValidator"/>.
+        /// </summary>
+        [Obsolete("ConnectionRequestCheck was renamed to ConnectingClientValidator; use ConnectingClientValidator instead.")]
+        public ConnectionRequestCheckHandler? ConnectionRequestCheck
+        {
+            get => ConnectingClientValidator is null ? null : new ConnectionRequestCheckHandler(ConnectingClientValidator);
+            set => ConnectingClientValidator = value is null ? null : new ConnectingClientValidatorHandler(value);
+        }
 
         /// <summary>
         /// True when the client's last connect over EOS ended because the host closed it before it opened.
@@ -157,7 +180,7 @@ namespace Nucleus.Integrations.EOS
         /// Creates a new instance whose maximum transmission unit is the largest packet EOS sends.
         /// </summary>
         /// <remarks>Set here because the sockets size their Connection buffers from it when they initialize, which comes after construction.</remarks>
-        public EosTransport() => Configuration.MaximumTransmissionUnit = (ushort)EosTransportSettings.MaximumTransmissionUnit;
+        public EosSockets() => Configuration.MaximumTransmissionUnit = (ushort)EosTransportSettings.MaximumTransmissionUnit;
 
         /// <inheritdoc/>
         /// <remarks>An EOS link always crosses a network, so the security checks stay on.</remarks>
@@ -258,7 +281,7 @@ namespace Nucleus.Integrations.EOS
             }
             catch (Exception exception)
             {
-                EosLog.LogError<EosTransport>(Settings.LogLevel, $"A [{nameof(PeerConnectionClosed)}] handler threw [{exception}].");
+                EosLog.LogError<EosSockets>(Settings.LogLevel, $"A [{nameof(PeerConnectionClosed)}] handler threw [{exception}].");
             }
         }
 
@@ -266,7 +289,7 @@ namespace Nucleus.Integrations.EOS
         /// Takes the P2P interface of the provider's platform as the provider becomes ready.
         /// </summary>
         /// <param name="eosPlatformProvider">The provider that became ready.</param>
-        /// <remarks>Taken again on every Ready, since a provider may create a new platform after releasing the old one.</remarks>
+        /// <remarks>Taken again on every BecameReady, since a provider may create a new platform after releasing the old one.</remarks>
         private void OnPlatformProviderReady(IEosPlatformProvider eosPlatformProvider) => _p2pInterface = eosPlatformProvider.PlatformInterface?.GetP2PInterface();
 
         /// <summary>
@@ -290,7 +313,7 @@ namespace Nucleus.Integrations.EOS
             }
             catch (Exception exception)
             {
-                EosLog.LogError<EosTransport>(Settings.LogLevel, $"Shutting the transport down before the EOS platform is released threw [{exception}].");
+                EosLog.LogError<EosSockets>(Settings.LogLevel, $"Shutting the transport down before the EOS platform is released threw [{exception}].");
             }
         }
 
@@ -308,14 +331,14 @@ namespace Nucleus.Integrations.EOS
 
             if (onQueryNatTypeCompleteInfo.ResultCode is not Result.Success)
             {
-                EosLog.LogWarning<EosTransport>(Settings.LogLevel, $"EOS could not query the NAT type: [{onQueryNatTypeCompleteInfo.ResultCode}].");
+                EosLog.LogWarning<EosSockets>(Settings.LogLevel, $"EOS could not query the NAT type: [{onQueryNatTypeCompleteInfo.ResultCode}].");
 
                 return;
             }
 
             NatType = onQueryNatTypeCompleteInfo.NATType;
 
-            EosLog.LogInformation<EosTransport>(Settings.LogLevel, $"The EOS NAT type is [{NatType}].");
+            EosLog.LogInformation<EosSockets>(Settings.LogLevel, $"The EOS NAT type is [{NatType}].");
 
             try
             {
@@ -323,7 +346,7 @@ namespace Nucleus.Integrations.EOS
             }
             catch (Exception exception)
             {
-                EosLog.LogError<EosTransport>(Settings.LogLevel, $"A [{nameof(NatTypeQueried)}] handler threw [{exception}].");
+                EosLog.LogError<EosSockets>(Settings.LogLevel, $"A [{nameof(NatTypeQueried)}] handler threw [{exception}].");
             }
         }
 

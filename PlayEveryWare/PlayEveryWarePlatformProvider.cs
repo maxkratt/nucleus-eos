@@ -27,7 +27,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
     {
         /// <inheritdoc/>
         /// <remarks>Raised on Unity's main thread after each successful Connect login, the refreshes <see cref="EOSManager"/> makes among them.</remarks>
-        public event ReadyHandler? Ready;
+        public event BecameReadyHandler? BecameReady;
 
         /// <inheritdoc/>
         /// <remarks>Raised on Unity's main thread when <see cref="EOSManager"/> shuts down as the application quits, which in the Editor includes leaving play mode, before it releases the platform.</remarks>
@@ -39,7 +39,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         /// </summary>
         /// <remarks>
         /// Read when a login method is called.
-        /// A timed out login is abandoned, not cancelled: should EOS finish it later, the provider still becomes ready and raises <see cref="Ready"/>.
+        /// A timed out login is abandoned, not cancelled: should EOS finish it later, the provider still becomes ready and raises <see cref="BecameReady"/>.
         /// Until it finishes, the login methods report <see cref="Result.AlreadyPending"/>.
         /// </remarks>
         public float LoginTimeoutSeconds = DefaultLoginTimeoutSeconds;
@@ -170,7 +170,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
         }
 
         /// <summary>
-        /// Records the user of a successful Connect login made through <see cref="EOSManager"/> and raises <see cref="Ready"/>.
+        /// Records the user of a successful Connect login made through <see cref="EOSManager"/> and raises <see cref="BecameReady"/>.
         /// </summary>
         /// <param name="loginCallbackInfo">The result of the login.</param>
         public void OnConnectLogin(LoginCallbackInfo loginCallbackInfo)
@@ -181,7 +181,7 @@ namespace Nucleus.Integrations.EOS.PlayEveryWare
             LocalUserId = loginCallbackInfo.LocalUserId;
 
             if (IsReady)
-                Ready?.Invoke(this);
+                BecameReady?.Invoke(this);
         }
 
         /// <summary>

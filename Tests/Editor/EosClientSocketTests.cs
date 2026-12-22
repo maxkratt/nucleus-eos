@@ -20,17 +20,17 @@ namespace Nucleus.Integrations.EOS.Tests
     public class EosClientSocketTests
     {
         /// <summary>
-        /// How many times <see cref="EosTransport.PeerConnectionClosed"/> was raised.
+        /// How many times <see cref="EosSockets.PeerConnectionClosed"/> was raised.
         /// </summary>
         private uint _peerConnectionClosedCount;
 
         /// <summary>
-        /// The reason the last <see cref="EosTransport.PeerConnectionClosed"/> carried.
+        /// The reason the last <see cref="EosSockets.PeerConnectionClosed"/> carried.
         /// </summary>
         private ConnectionClosedReason _lastConnectionClosedReason;
 
         /// <summary>
-        /// True when the last <see cref="EosTransport.PeerConnectionClosed"/> carried a Connection.
+        /// True when the last <see cref="EosSockets.PeerConnectionClosed"/> carried a Connection.
         /// </summary>
         private bool _hasLastClosedConnection;
 
@@ -64,20 +64,20 @@ namespace Nucleus.Integrations.EOS.Tests
             NeverReadyPlatformProvider neverReadyPlatformProvider = new();
 
             /* A managed ProductUserId with no native handle: nothing on this path calls into the native EOS library. */
-            EosTransport eosTransport = new()
+            EosSockets eosSockets = new()
             {
                 PlatformProvider = neverReadyPlatformProvider,
-                HostUserId = new ProductUserId()
+                RemoteUserId = new ProductUserId()
             };
             /* The transport itself listens for the provider becoming ready, so only the client socket's subscription is counted. */
             uint transportReadySubscriberCount = neverReadyPlatformProvider.ReadySubscriberCount;
-            eosTransport.Configuration.ConnectingTimeoutSeconds = 1;
-            eosTransport.PeerConnectionClosed += OnPeerConnectionClosed;
+            eosSockets.Configuration.ConnectingTimeoutSeconds = 1;
+            eosSockets.PeerConnectionClosed += OnPeerConnectionClosed;
 
             try
             {
                 Stopwatch waitStopwatch = Stopwatch.StartNew();
-                Task<bool> addTask = coreManager.TransportManager.TryAddTransportAsync(eosTransport);
+                Task<bool> addTask = coreManager.TransportManager.TryAddTransportAsync(eosSockets);
 
                 while (!addTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
@@ -89,7 +89,7 @@ namespace Nucleus.Integrations.EOS.Tests
                 Assert.That(addTask.IsCompleted && addTask.Result, Is.True, "The transport was not added.");
 
                 waitStopwatch.Restart();
-                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(NetworkRole.Client);
+                Task<ConnectionStateChangeResult> connectTask = eosSockets.ConnectAsync(NetworkRole.Client);
 
                 while (!connectTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
@@ -100,19 +100,19 @@ namespace Nucleus.Integrations.EOS.Tests
 
                 Assert.That(connectTask.IsCompleted, Is.True, "The client connect did not complete.");
                 Assert.That(connectTask.Result, Is.EqualTo(ConnectionStateChangeResult.Success));
-                Assert.That(eosTransport.ClientSocket.State, Is.EqualTo(LocalConnectionState.Connecting));
+                Assert.That(eosSockets.ClientSocket.State, Is.EqualTo(LocalConnectionState.Connecting));
                 Assert.That(neverReadyPlatformProvider.ReadySubscriberCount, Is.EqualTo(transportReadySubscriberCount + 1u));
 
                 waitStopwatch.Restart();
 
-                while (eosTransport.ClientSocket.State is not LocalConnectionState.Disconnected && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
+                while (eosSockets.ClientSocket.State is not LocalConnectionState.Disconnected && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
                     manualLoopStepProvider.AdvanceFrame();
 
                     yield return null;
                 }
 
-                Assert.That(eosTransport.ClientSocket.State, Is.EqualTo(LocalConnectionState.Disconnected));
+                Assert.That(eosSockets.ClientSocket.State, Is.EqualTo(LocalConnectionState.Disconnected));
                 Assert.That(_peerConnectionClosedCount, Is.EqualTo(1u));
                 Assert.That(_lastConnectionClosedReason, Is.EqualTo(ConnectionClosedReason.TimedOut));
                 Assert.That(_hasLastClosedConnection, Is.True);
@@ -120,7 +120,7 @@ namespace Nucleus.Integrations.EOS.Tests
             }
             finally
             {
-                eosTransport.PeerConnectionClosed -= OnPeerConnectionClosed;
+                eosSockets.PeerConnectionClosed -= OnPeerConnectionClosed;
                 coreManager.Deinitialize();
             }
         }
@@ -137,10 +137,10 @@ namespace Nucleus.Integrations.EOS.Tests
             NeverReadyPlatformProvider neverReadyPlatformProvider = new();
 
             /* A managed ProductUserId with no native handle: nothing on this path calls into the native EOS library. */
-            EosTransport eosTransport = new()
+            EosSockets eosSockets = new()
             {
                 PlatformProvider = neverReadyPlatformProvider,
-                HostUserId = new ProductUserId()
+                RemoteUserId = new ProductUserId()
             };
             /* The transport itself listens for the provider becoming ready, so only the client socket's subscription is counted. */
             uint transportReadySubscriberCount = neverReadyPlatformProvider.ReadySubscriberCount;
@@ -148,7 +148,7 @@ namespace Nucleus.Integrations.EOS.Tests
             try
             {
                 Stopwatch waitStopwatch = Stopwatch.StartNew();
-                Task<bool> addTask = coreManager.TransportManager.TryAddTransportAsync(eosTransport);
+                Task<bool> addTask = coreManager.TransportManager.TryAddTransportAsync(eosSockets);
 
                 while (!addTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
@@ -160,7 +160,7 @@ namespace Nucleus.Integrations.EOS.Tests
                 Assert.That(addTask.IsCompleted && addTask.Result, Is.True, "The transport was not added.");
 
                 waitStopwatch.Restart();
-                Task<ConnectionStateChangeResult> connectTask = eosTransport.ConnectAsync(NetworkRole.Client);
+                Task<ConnectionStateChangeResult> connectTask = eosSockets.ConnectAsync(NetworkRole.Client);
 
                 while (!connectTask.IsCompleted && waitStopwatch.ElapsedMilliseconds < WaitLimitMilliseconds)
                 {
@@ -183,7 +183,7 @@ namespace Nucleus.Integrations.EOS.Tests
         }
 
         /// <summary>
-        /// Records each <see cref="EosTransport.PeerConnectionClosed"/>.
+        /// Records each <see cref="EosSockets.PeerConnectionClosed"/>.
         /// </summary>
         /// <param name="connection">The link's Connection.</param>
         /// <param name="remoteUserId">The Product User ID of the peer.</param>
@@ -237,13 +237,13 @@ namespace Nucleus.Integrations.EOS.Tests
         }
 
         /// <summary>
-        /// A platform provider that never becomes ready, counting its <see cref="Ready"/> subscribers.
+        /// A platform provider that never becomes ready, counting its <see cref="BecameReady"/> subscribers.
         /// </summary>
         private sealed class NeverReadyPlatformProvider : IEosPlatformProvider
         {
             /// <inheritdoc/>
             /// <remarks>Never raised; only its subscribers are counted.</remarks>
-            public event ReadyHandler? Ready
+            public event BecameReadyHandler? BecameReady
             {
                 add => ReadySubscriberCount++;
                 remove => ReadySubscriberCount--;
@@ -262,7 +262,7 @@ namespace Nucleus.Integrations.EOS.Tests
             public bool IsReady => false;
 
             /// <summary>
-            /// How many handlers are subscribed to <see cref="Ready"/>.
+            /// How many handlers are subscribed to <see cref="BecameReady"/>.
             /// </summary>
             public uint ReadySubscriberCount { get; private set; }
 
